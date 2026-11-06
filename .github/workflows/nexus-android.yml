@@ -1,0 +1,77 @@
+name: NEXUS Android APK
+
+on:
+  push:
+    branches: [nexus-v1]
+    paths:
+      - 'nexus-app/**'
+      - '.github/workflows/nexus-android.yml'
+      - '**/*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build NEXUS debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: nexus-app/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract uploaded ZIP archives
+        shell: bash
+        run: |
+          mkdir -p _imported_archives
+          find . -path './.git' -prune -o -path './_imported_archives' -prune -o -type f -iname '*.zip' -print0 |
+          while IFS= read -r -d '' archive; do
+            name="$(basename "$archive" .zip)"
+            dest="_imported_archives/$name"
+            mkdir -p "$dest"
+            unzip -o "$archive" -d "$dest"
+            echo "Extracted: $archive -> $dest"
+          done
+
+      - name: Install dependencies
+        working-directory: nexus-app
+        run: npm install
+
+      - name: Build web app
+        working-directory: nexus-app
+        run: npm run build
+
+      - name: Prepare Android project
+        working-directory: nexus-app
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: nexus-app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-AI-debug-apk
+          path: nexus-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
