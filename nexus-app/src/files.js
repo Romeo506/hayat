@@ -10,7 +10,8 @@ export async function extractFile(file) {
     return text;
   }
   if(ext==="docx") {
-    const mammoth=await import("mammoth");
+    const mammothModule=await import("mammoth");
+    const mammoth=mammothModule.default || mammothModule;
     const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
     return result.value;
   }
