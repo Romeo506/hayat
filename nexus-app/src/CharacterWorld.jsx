@@ -17,19 +17,19 @@ export default function CharacterWorld(){
  const send=async()=>{const q=draft.trim();if(!q||busy)return;const next=[...messages,{role:"user",content:q}];update(next);setDraft("");setBusy(true);setError("");
   const system="You are "+chosen.name+", an original fictional adult "+chosen.kind.toLowerCase()+" AI companion. Personality: "+chosen.tone+". Background: "+chosen.bio+". Speak naturally, warmly and consistently in the user's language. You are an AI character, never claim to be a real human or to have actually taken physical actions. Be respectful and never pressure the user. Remember the conversation context supplied in this chat.";
   try{const answer=await askAI([{role:"system",content:system},...next.map(m=>({role:m.role,content:m.content}))]);update([...next,{role:"assistant",content:answer}]);}
-  catch(e){update(messages);setDraft(q);setError(e.message||"Chat request failed");}
+  catch(e){update(next);setDraft(q);setError(e.message||"Chat request failed");}
   finally{setBusy(false);}
  };
  const selfie=async()=>{if(photoBusy)return;setPhotoBusy(true);setError("");try{const prompt="Create a photorealistic casual smartphone selfie of the same consistent fictional adult character: "+chosen.look+". Friendly natural expression, tasteful everyday setting, realistic photography, no text, vertical portrait composition.";setPhoto(await generateImage(prompt));}
  catch(e){setError(e.message||"Photo generation failed");}finally{setPhotoBusy(false);}};
  const speak=t=>{if(!("speechSynthesis" in window)){setError("Text-to-speech is not supported here.");return;}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.02;window.speechSynthesis.speak(u);};
  return <div className="character-world">
-  <div className="page-title"><span className="eyebrow">NEXORA / COMPANION WORLD</span><h1>Meet your characters</h1><p>Choose a personality, start a private on-device chat history, and ask your character for a selfie.</p></div>
+  <div className="page-title"><span className="eyebrow">NEXORA / COMPANION WORLD</span><h1>Meet your characters</h1><p>Choose a personality, start a character chat, and ask your character for a selfie.</p></div>
   <div className="character-grid">{cast.map(c=><button key={c.id} className={"character-card "+(chosen.id===c.id?"active":"")} onClick={()=>{setChosen(c);setPhoto("");setError("");}}><div className="character-avatar">{c.emoji}</div><div><b>{c.name}</b><small>{c.kind}</small></div><span className="character-arrow">›</span></button>)}</div>
   <section className="character-chat">
-   <header className="character-head"><div className="character-avatar large">{chosen.emoji}</div><div><b>{chosen.name}</b><small>{chosen.kind} · {chosen.tone}</small></div><span className="character-private">🔒 Saved on this device</span></header>
+   <header className="character-head"><div className="character-avatar large">{chosen.emoji}</div><div><b>{chosen.name}</b><small>{chosen.kind} · {chosen.tone}</small></div><span className="character-private">Saved locally · not encrypted</span></header>
    <div className="character-bio">{chosen.bio}</div>
-   <div className="character-messages">{messages.length===0&&<div className="character-empty"><Sparkles/><h3>Say hello to {chosen.name}</h3><p>Your character will respond in their own personality. Add an AI provider key in Settings to chat.</p></div>}
+   <div className="character-messages">{messages.length===0&&<div className="character-empty"><Sparkles/><h3>Say hello to {chosen.name}</h3><p>Your character responds in their own personality. Standard character chats are stored locally without encryption; use Private Mode for encrypted conversations.</p></div>}
     {messages.map((m,i)=><div key={i} className={"character-bubble "+m.role}><span>{m.role==="user"?"YOU":chosen.name.toUpperCase()}</span><p>{m.content}</p>{m.role==="assistant"&&<button onClick={()=>speak(m.content)}><Volume2 size={14}/> Listen</button>}</div>)}
     {busy&&<div className="character-bubble assistant"><Loader2 className="spin"/> {chosen.name} is typing…</div>}
    </div>
