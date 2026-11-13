@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {motion,AnimatePresence} from "framer-motion";
-import {Sparkles,MessageSquare,Image as ImageIcon,FolderOpen,Workflow,Settings,Menu,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,Zap,Bot,ChevronRight,X,KeyRound,Eye,EyeOff,Download,Trash2,Volume2,History,Send,Loader2,Sun,Moon,FileText,StopCircle} from "lucide-react";
+import {Sparkles,MessageSquare,Image as ImageIcon,FolderOpen,Workflow,Settings,Menu,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,Zap,Bot,ChevronRight,X,KeyRound,Eye,EyeOff,Download,Trash2,Volume2,History,Send,Loader2,Sun,Moon,FileText,StopCircle,Heart} from "lucide-react";
 import {askAI,generateImage,getConfig,saveConfig,providerList} from "./ai.js";
 import {extractFile} from "./files.js";
 import CharacterWorld from "./CharacterWorld.jsx";
