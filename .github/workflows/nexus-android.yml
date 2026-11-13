@@ -2,7 +2,7 @@ name: NEXUS Android APK
 
 on:
   push:
-    branches: [nexus-v1]
+    branches: [nexus-private-local]
     paths:
       - 'nexus-app/**'
       - '.github/workflows/nexus-android.yml'
