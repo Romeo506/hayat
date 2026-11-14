@@ -1,0 +1,49 @@
+name: Inspect HAYAT ZIP
+
+on:
+  push:
+    branches: [inspect-hayat-zip]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect archive and project structure
+        shell: bash
+        run: |
+          set -e
+          mkdir -p extracted
+          if [ ! -f HAYAT-project.zip ]; then
+            echo "ERROR: HAYAT-project.zip not found at repository root."
+            exit 1
+          fi
+          echo "=== ZIP VALIDATION ===" | tee inspection-report.txt
+          unzip -t HAYAT-project.zip | tail -n 3 | tee -a inspection-report.txt
+          echo "" >> inspection-report.txt
+          echo "=== TOP-LEVEL ZIP CONTENTS ===" >> inspection-report.txt
+          unzip -Z1 HAYAT-project.zip | awk 'index($0,"/")==0 {print; n++; if(n>=100) exit}' >> inspection-report.txt
+          echo "" >> inspection-report.txt
+          echo "=== EXTRACTED FILES (first 400) ===" >> inspection-report.txt
+          unzip -q HAYAT-project.zip -d extracted
+          find extracted -maxdepth 6 -type f | sort | head -n 400 >> inspection-report.txt
+          echo "" >> inspection-report.txt
+          echo "=== GRADLE / ANDROID CONFIG FILES ===" >> inspection-report.txt
+          find extracted -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' -o -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle-wrapper.properties' -o -name 'gradlew' -o -name 'AndroidManifest.xml' \) | sort >> inspection-report.txt
+          echo "" >> inspection-report.txt
+          echo "=== PROJECT ROOT CANDIDATES ===" >> inspection-report.txt
+          find extracted -maxdepth 4 -type f \( -name 'settings.gradle*' -o -name 'gradlew' \) -print >> inspection-report.txt
+          cat inspection-report.txt
+
+      - name: Upload inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAYAT-inspection-report
+          path: inspection-report.txt
+          if-no-files-found: warn
