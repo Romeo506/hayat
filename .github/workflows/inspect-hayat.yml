@@ -13,33 +13,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Inspect archive and project structure
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Inspect and test Android project
         shell: bash
         run: |
-          set -e
+          set +e
           mkdir -p extracted
-          if [ ! -f HAYAT-project.zip ]; then
-            echo "ERROR: HAYAT-project.zip not found at repository root."
-            exit 1
-          fi
-          echo "=== ZIP VALIDATION ===" | tee inspection-report.txt
-          unzip -t HAYAT-project.zip | tail -n 3 | tee -a inspection-report.txt
-          echo "" >> inspection-report.txt
-          echo "=== TOP-LEVEL ZIP CONTENTS ===" >> inspection-report.txt
-          unzip -Z1 HAYAT-project.zip | awk 'index($0,"/")==0 {print; n++; if(n>=100) exit}' >> inspection-report.txt
-          echo "" >> inspection-report.txt
-          echo "=== EXTRACTED FILES (first 400) ===" >> inspection-report.txt
           unzip -q HAYAT-project.zip -d extracted
-          find extracted -maxdepth 6 -type f | sort | head -n 400 >> inspection-report.txt
-          echo "" >> inspection-report.txt
-          echo "=== GRADLE / ANDROID CONFIG FILES ===" >> inspection-report.txt
-          find extracted -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' -o -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle-wrapper.properties' -o -name 'gradlew' -o -name 'AndroidManifest.xml' \) | sort >> inspection-report.txt
-          echo "" >> inspection-report.txt
-          echo "=== PROJECT ROOT CANDIDATES ===" >> inspection-report.txt
-          find extracted -maxdepth 4 -type f \( -name 'settings.gradle*' -o -name 'gradlew' \) -print >> inspection-report.txt
-          cat inspection-report.txt
-
+          {
+            echo "=== SOURCE FILE COUNTS ==="
+            find extracted -type f \( -name '*.kt' -o -name '*.java' \) | wc -l
+            echo "=== KOTLIN / JAVA SOURCE PATHS ==="
+            find extracted -type f \( -name '*.kt' -o -name '*.java' \) | sort
+            echo "=== ROOT BUILD SCRIPT ==="
+            sed -n '1,240p' extracted/build.gradle.kts
+            echo "=== SETTINGS SCRIPT ==="
+            sed -n '1,240p' extracted/settings.gradle.kts
+            echo "=== APP BUILD SCRIPT ==="
+            sed -n '1,260p' extracted/app/build.gradle.kts
+            echo "=== ANDROID MANIFEST ==="
+            sed -n '1,220p' extracted/app/src/main/AndroidManifest.xml
+            echo "=== README ==="
+            sed -n '1,220p' extracted/README-URDU.txt
+            echo "=== BUILD FROM EXTRACTED ROOT ==="
+            cd extracted
+            gradle assembleDebug --no-daemon
+            echo "GRADLE_EXIT_CODE=$?"
+          } 2>&1 | tee inspection-report.txt
+          exit 0
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
