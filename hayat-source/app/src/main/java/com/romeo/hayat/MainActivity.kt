@@ -76,13 +76,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Card)) {
                 HayatScreen(speak = { text ->
-                    if (ttsReady) tts?.speak(text.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                    // ElevenLabs girl/boy voice; built-in TTS only as a fallback.
+                    Voice.speak(applicationContext, text) { t ->
+                        if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                    }
                 })
             }
         }
     }
 
     override fun onDestroy() {
+        Voice.stop()
         tts?.shutdown()
         super.onDestroy()
     }
@@ -169,6 +173,7 @@ fun HayatScreen(speak: (String) -> Unit) {
     LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.size) }
 
     fun startMic() {
+        Voice.stop()
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
@@ -242,11 +247,26 @@ fun HayatScreen(speak: (String) -> Unit) {
         var gemini by remember { mutableStateOf("") }
         var openrouter by remember { mutableStateOf("") }
         var emergency by remember { mutableStateOf(Brain.get(ctx, Brain.K_EMERGENCY)) }
+        var voice by remember { mutableStateOf(Voice.gender(ctx)) }
         AlertDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("Settings") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Awaaz chunein (ElevenLabs)", fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val pick: (String) -> Unit = { g ->
+                            voice = g
+                            Voice.setGender(ctx, g)
+                            speak("Salam! Main Hayat hoon. Aap ki voice assistant.")
+                        }
+                        if (voice == "female") Button(onClick = { pick("female") }) { Text("Larki") }
+                        else OutlinedButton(onClick = { pick("female") }) { Text("Larki") }
+                        if (voice == "male") Button(onClick = { pick("male") }) { Text("Larka") }
+                        else OutlinedButton(onClick = { pick("male") }) { Text("Larka") }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text("AI keys (kam az kam ek). Sirf aapke phone mein save hoti hain. Khali chhoda to purani key rahegi.", fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = groq, onValueChange = { groq = it }, singleLine = true, label = { Text("Groq key") })
@@ -261,7 +281,8 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "Privacy: keys, contacts aur location sirf aapke phone par rehti hain. " +
-                        "Aapka likha hua text jawab ke liye chuni hui service (Groq/Gemini/OpenRouter, aur hadith/stock/image commands par unki websites) ko bheja jata hai. " +
+                        "Aapka likha hua text jawab ke liye chuni hui service (Groq/Gemini/OpenRouter), awaaz ke liye ElevenLabs, " +
+                        "aur hadith/stock/image commands par unki websites ko bheja jata hai. " +
                         "HAYAT koi data apne server par save nahi karti.",
                         fontSize = 11.sp, color = Color(0xFF9A9AB5)
                     )

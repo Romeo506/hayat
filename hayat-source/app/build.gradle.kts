@@ -20,13 +20,14 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "3.4"
+        versionCode = 5
+        versionName = "3.5"
         buildConfigField("String", "GROQ_KEY", "\"${envKey("GROQ_KEY")}\"")
         buildConfigField("String", "GEMINI_KEY", "\"${envKey("GEMINI_KEY")}\"")
         buildConfigField("String", "OPENROUTER_KEY", "\"${envKey("OPENROUTER_KEY")}\"")
         buildConfigField("String", "SUNNAH_KEY", "\"${envKey("SUNNAH_KEY")}\"")
         buildConfigField("String", "MARKETSTACK_KEY", "\"${envKey("MARKETSTACK_KEY")}\"")
+        buildConfigField("String", "ELEVENLABS_KEY", "\"${envKey("ELEVENLABS_KEY")}\"")
     }
 
     buildTypes {
