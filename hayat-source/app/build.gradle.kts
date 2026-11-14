@@ -4,7 +4,7 @@ plugins {
 }
 
 // Keys are read from hayat-source/keys.properties (private repo only) or, if missing,
-// from environment variables / GitHub secrets (GROQ_KEY, GEMINI_KEY, OPENROUTER_KEY).
+// from environment variables / GitHub secrets.
 val keyProps = java.util.Properties().apply {
     val f = rootProject.file("keys.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -20,11 +20,13 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.3"
+        versionCode = 4
+        versionName = "3.4"
         buildConfigField("String", "GROQ_KEY", "\"${envKey("GROQ_KEY")}\"")
         buildConfigField("String", "GEMINI_KEY", "\"${envKey("GEMINI_KEY")}\"")
         buildConfigField("String", "OPENROUTER_KEY", "\"${envKey("OPENROUTER_KEY")}\"")
+        buildConfigField("String", "SUNNAH_KEY", "\"${envKey("SUNNAH_KEY")}\"")
+        buildConfigField("String", "MARKETSTACK_KEY", "\"${envKey("MARKETSTACK_KEY")}\"")
     }
 
     buildTypes {

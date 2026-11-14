@@ -1,29 +1,38 @@
 package com.romeo.hayat
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.telephony.SmsManager
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/** A reply shown in the chat: text and, optionally, an image. */
+data class Reply(val text: String, val image: Bitmap? = null)
+
 /**
  * HAYAT brain.
- * 1) Fast offline commands (call, whatsapp, open app, youtube, torch, emergency, time).
- * 2) Everything else goes to an AI router: Groq -> Gemini -> OpenRouter (first one that works).
- *    Keys are entered in the app (stored on the phone only) or injected at build time from
- *    GitHub secrets. No key is ever written in source code.
+ * 1) handleCommand: instant local phone commands (main thread safe, no network).
+ * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
+ * Keys come from the in-app settings or from BuildConfig (keys.properties / GitHub secrets).
  */
 object Brain {
 
@@ -64,7 +73,8 @@ object Brain {
         "کال" to "call", "ٹارچ" to "torch", "فلیش لائٹ" to "flashlight",
         "کھولو" to "kholo", "کھول" to "kholo", "کرو" to "karo", "کو" to "ko",
         "آن" to "on", "آف" to "off", "بند" to "off", "ٹائم" to "time",
-        "مدد" to "madad", "بچاؤ" to "bachao", "ایمرجنسی" to "emergency", "میسج" to "message"
+        "مدد" to "madad", "بچاؤ" to "bachao", "ایمرجنسی" to "emergency", "میسج" to "message",
+        "حدیث" to "hadith", "تحقیق" to "research", "تصویر" to "image"
     )
 
     private fun normalize(s: String): String {
@@ -73,8 +83,8 @@ object Brain {
         return r.replace(Regex("\\s+"), " ").trim()
     }
 
-    // ---------- Commands ----------
-    /** Returns a reply if the text was a phone command, otherwise null. */
+    // ---------- Local commands (no network) ----------
+    /** Returns a reply if the text was a local phone command, otherwise null. */
     fun handleCommand(ctx: Context, raw: String): String? {
         val t = normalize(raw)
         val l = t.lowercase()
@@ -88,7 +98,6 @@ object Brain {
             return torch(ctx, !off)
         }
 
-        // "<name> ko call karo" or "call <name>"
         val callName = Regex("^(.+?)\\s+ko\\s+call.*$").find(l)?.groupValues?.get(1)
             ?: if (l.startsWith("call ")) l.substring(5).replace(Regex("\\s+karo$"), "").trim() else null
         if (callName != null && callName.isNotBlank()) {
@@ -190,7 +199,7 @@ object Brain {
         }
     }
 
-    // ---------- Contacts (phonetic) ----------
+    // ---------- Contacts / apps (phonetic) ----------
     private fun phon(s: String): String =
         s.lowercase().replace("ph", "f").filter { it.isLetter() }
             .replace(Regex("[aeiouyh]"), "").replace(Regex("(.)\\1+"), "$1")
@@ -238,8 +247,127 @@ object Brain {
         return partial ?: phonetic
     }
 
+    // ---------- Network features (call on a background thread) ----------
+    fun respond(ctx: Context, history: List<Pair<String, String>>, raw: String): Reply {
+        val t = normalize(raw)
+        val l = t.lowercase()
+        fun arg() = t.substringAfter(" ").trim()
+        return when {
+            l.startsWith("hadith ") || l.startsWith("sunnah ") -> Reply(sunnah(ctx, arg()))
+            l.startsWith("price ") || l.startsWith("stock ") -> Reply(stockPrice(arg()))
+            l.startsWith("deep research ") -> Reply(research(ctx, t.substringAfter("deep research ").trim()))
+            l.startsWith("research ") -> Reply(research(ctx, arg()))
+            l.startsWith("image ") || l.startsWith("draw ") || l.startsWith("tasveer ") -> createImage(ctx, arg())
+            else -> Reply(askAi(ctx, history))
+        }
+    }
+
+    private fun sunnah(ctx: Context, query: String): String {
+        val key = BuildConfig.SUNNAH_KEY
+        if (key.isBlank()) return "Sunnah API key set nahi hai (keys.properties mein SUNNAH_KEY)."
+        if (query.isBlank()) return "Kya search karna hai? Masalan: hadith namaz ki fazilat"
+        return try {
+            val res = post("https://sunnah.amanahagent.cloud/api/v1/search", JSONObject().put("q", query),
+                mapOf("X-API-Key" to key))
+            val trimmed = res.take(6000)
+            if (hasAnyKey(ctx)) {
+                askAi(ctx, listOf("user" to ("Ye hadith search ke results hain. Roman Urdu mein mukhtasar bayan karo, " +
+                    "hadith ka hawala (kitab/number) zaroor likho aur kuch apni taraf se mat badhao:\n" + trimmed)))
+            } else trimmed.take(1500)
+        } catch (e: Exception) {
+            "Hadith search nahi chala: ${e.message}"
+        }
+    }
+
+    private fun stockPrice(symbolRaw: String): String {
+        val key = BuildConfig.MARKETSTACK_KEY
+        if (key.isBlank()) return "Marketstack key set nahi hai (keys.properties mein MARKETSTACK_KEY)."
+        val symbol = symbolRaw.trim().uppercase().filter { it.isLetterOrDigit() || it == '.' }
+        if (symbol.isEmpty()) return "Symbol batayein, masalan: price AAPL"
+        return try {
+            var text = get("https://api.marketstack.com/v1/eod/latest?access_key=$key&symbols=$symbol")
+            if (text.contains("https_access_restricted")) {
+                text = get("http://api.marketstack.com/v1/eod/latest?access_key=$key&symbols=$symbol")
+            }
+            val j = JSONObject(text)
+            if (j.has("error")) return "Marketstack error: ${j.getJSONObject("error").optString("message")}"
+            val arr = j.getJSONArray("data")
+            if (arr.length() == 0) return "$symbol ka data nahi mila."
+            val d = arr.getJSONObject(0)
+            "${d.optString("symbol")}: close ${d.optString("close")} (open ${d.optString("open")}, " +
+                "high ${d.optString("high")}, low ${d.optString("low")}) - ${d.optString("date").take(10)}"
+        } catch (e: Exception) {
+            "Price nahi mil saki: ${e.message}"
+        }
+    }
+
+    /** Deep research: Gemini with live Google Search grounding (needs a Gemini key). */
+    private fun research(ctx: Context, topic: String): String {
+        val key = geminiKey(ctx)
+        if (key.isBlank()) return "Deep research ke liye Gemini key chahiye (settings ya keys.properties mein GEMINI_KEY)."
+        if (topic.isBlank()) return "Topic batayein, masalan: research solar panels price in Pakistan"
+        return try {
+            val prompt = "Is topic par internet se taza maloomat le kar tafseeli report likho: mukhtasar khulasa, " +
+                "main points, aur akhir mein sources. Roman Urdu mein likho. Sirf wohi likho jo sources se milta hai.\nTopic: $topic"
+            geminiRaw(key, textContents(prompt), grounded = true, timeout = 70000)
+        } catch (e: Exception) {
+            "Research nahi ho saki: ${e.message}"
+        }
+    }
+
+    /** Free image creation (Pollinations, no key). Saved to the gallery on Android 10+. */
+    private fun createImage(ctx: Context, prompt: String): Reply {
+        if (prompt.isBlank()) return Reply("Kya banana hai? Masalan: image sunset over mountains")
+        return try {
+            val url = "https://image.pollinations.ai/prompt/" +
+                URLEncoder.encode(prompt, "UTF-8").replace("+", "%20") + "?width=768&height=768&nologo=true"
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 90000
+            val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                ?: return Reply("Image nahi ban saki, dobara try karein.")
+            val saved = saveToGallery(ctx, bmp)
+            Reply(if (saved) "Ye lijiye, gallery mein bhi save ho gayi." else "Ye lijiye.", bmp)
+        } catch (e: Exception) {
+            Reply("Image nahi ban saki: ${e.message}")
+        }
+    }
+
+    private fun saveToGallery(ctx: Context, bmp: Bitmap): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "HAYAT_${System.currentTimeMillis()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/HAYAT")
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+            ctx.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            true
+        } catch (e: Exception) { false }
+    }
+
+    /** Camera vision: sends the photo to Gemini (needs a Gemini key). */
+    fun vision(ctx: Context, bmp: Bitmap, question: String): String {
+        val key = geminiKey(ctx)
+        if (key.isBlank()) return "Camera se dekhne ke liye Gemini key chahiye (settings ya keys.properties mein GEMINI_KEY)."
+        return try {
+            val scale = 1024f / maxOf(bmp.width, bmp.height)
+            val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+            val out = ByteArrayOutputStream()
+            small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            val parts = JSONArray()
+                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
+                .put(JSONObject().put("text", question))
+            val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
+            geminiRaw(key, contents, timeout = 45000)
+        } catch (e: Exception) {
+            "Photo samajh nahi aayi: ${e.message}"
+        }
+    }
+
     // ---------- AI router ----------
-    /** Blocking network call - run on a background thread. */
     fun askAi(ctx: Context, history: List<Pair<String, String>>): String {
         val groq = groqKey(ctx)
         val gemini = geminiKey(ctx)
@@ -255,7 +383,7 @@ object Brain {
             catch (e: Exception) { failed.add("Groq: ${e.message}") }
         }
         if (gemini.isNotBlank()) {
-            try { return gemini(gemini, msgs) }
+            try { return geminiRaw(gemini, chatContents(msgs)) }
             catch (e: Exception) { failed.add("Gemini: ${e.message}") }
         }
         if (orKey.isNotBlank()) {
@@ -265,11 +393,11 @@ object Brain {
         return "AI se jawab nahi aaya (${failed.joinToString("; ")}). Key ya internet check karein."
     }
 
-    private fun post(url: String, body: JSONObject, headers: Map<String, String>): String {
+    private fun post(url: String, body: JSONObject, headers: Map<String, String>, timeout: Int = 25000): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 10000
-        conn.readTimeout = 25000
+        conn.readTimeout = timeout
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
@@ -278,6 +406,14 @@ object Brain {
         val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
         if (code !in 200..299) throw RuntimeException("HTTP $code")
         return text
+    }
+
+    private fun get(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10000
+        conn.readTimeout = 25000
+        val code = conn.responseCode
+        return (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
     }
 
     private fun openAiStyle(url: String, key: String, model: String, msgs: List<Pair<String, String>>): String {
@@ -290,19 +426,29 @@ object Brain {
             .getJSONObject("message").getString("content").trim()
     }
 
-    private fun gemini(key: String, msgs: List<Pair<String, String>>): String {
+    private fun chatContents(msgs: List<Pair<String, String>>): JSONArray {
         val contents = JSONArray()
         msgs.forEach { (r, t) ->
             contents.put(JSONObject()
                 .put("role", if (r == "assistant") "model" else "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", t))))
         }
+        return contents
+    }
+
+    private fun textContents(prompt: String): JSONArray = chatContents(listOf("user" to prompt))
+
+    private fun geminiRaw(key: String, contents: JSONArray, grounded: Boolean = false, timeout: Int = 25000): String {
         val body = JSONObject()
             .put("contents", contents)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+        if (grounded) body.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent"
-        val res = post(url, body, mapOf("x-goog-api-key" to key))
-        return JSONObject(res).getJSONArray("candidates").getJSONObject(0)
-            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+        val res = post(url, body, mapOf("x-goog-api-key" to key), timeout)
+        val parts = JSONObject(res).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts")
+        val sb = StringBuilder()
+        for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+        return sb.toString().trim()
     }
 }

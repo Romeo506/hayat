@@ -3,6 +3,7 @@ package com.romeo.hayat
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
@@ -31,11 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -45,7 +51,14 @@ private val Card = Color(0xFF1A1A2E)
 private val Accent = Color(0xFFB36BFF)
 private val Accent2 = Color(0xFFFF6BB5)
 
-data class Msg(val role: String, val text: String)
+data class Msg(val role: String, val text: String, val image: Bitmap? = null)
+
+private val checkIns = listOf(
+    "Kya haal hai? Aaj din kaisa guzra? Kuch khaya piya?",
+    "Bohat der se khamoshi hai. Sab theek hai na? Mujh se baat kar lein.",
+    "Thora pani pee lein aur aankhon ko aaram dein. Neend poori ho rahi hai na?",
+    "Main yahin hoon. Koi kaam ho ya bas gup shup, bata dein."
+)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
@@ -63,7 +76,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Card)) {
                 HayatScreen(speak = { text ->
-                    if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                    if (ttsReady) tts?.speak(text.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
                 })
             }
         }
@@ -84,10 +97,25 @@ fun HayatScreen(speak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var lastActive by remember { mutableStateOf(System.currentTimeMillis()) }
+    var checkInIndex by remember { mutableStateOf(0) }
+
+    // Friend mode: if the app is open and nothing happens for 5 minutes, HAYAT checks in.
+    LaunchedEffect(lastActive) {
+        delay(5 * 60 * 1000L)
+        if (!busy) {
+            val text = checkIns[checkInIndex % checkIns.size]
+            checkInIndex++
+            messages.add(Msg("assistant", text))
+            speak(text)
+            lastActive = System.currentTimeMillis()
+        }
+    }
 
     fun send(text: String) {
         val q = text.trim()
         if (q.isEmpty() || busy) return
+        lastActive = System.currentTimeMillis()
         messages.add(Msg("user", q))
         input = ""
         val quick = try { Brain.handleCommand(ctx, q) } catch (e: Exception) { "Command chalane mein masla: ${e.message}" }
@@ -99,10 +127,13 @@ fun HayatScreen(speak: (String) -> Unit) {
         busy = true
         scope.launch {
             val history = messages.map { it.role to it.text }
-            val reply = withContext(Dispatchers.IO) { Brain.askAi(ctx, history) }
-            messages.add(Msg("assistant", reply))
-            speak(reply)
+            val reply = withContext(Dispatchers.IO) {
+                try { Brain.respond(ctx, history, q) } catch (e: Exception) { Reply("Masla aaya: ${e.message}") }
+            }
+            messages.add(Msg("assistant", reply.text, reply.image))
+            if (reply.image == null) speak(reply.text) else speak("Ye lijiye, image tayyar hai.")
             busy = false
+            lastActive = System.currentTimeMillis()
         }
     }
 
@@ -110,6 +141,21 @@ fun HayatScreen(speak: (String) -> Unit) {
         if (res.resultCode == Activity.RESULT_OK) {
             val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) send(spoken)
+        }
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null && !busy) {
+            val question = input.ifBlank { "Is photo mein kya hai? Roman Urdu mein saaf saaf batao." }
+            input = ""
+            messages.add(Msg("user", "[Photo] " + question, bmp))
+            busy = true
+            lastActive = System.currentTimeMillis()
+            scope.launch {
+                val answer = withContext(Dispatchers.IO) { Brain.vision(ctx, bmp, question) }
+                messages.add(Msg("assistant", answer))
+                speak(answer)
+                busy = false
+            }
         }
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -153,10 +199,18 @@ fun HayatScreen(speak: (String) -> Unit) {
             items(messages) { m ->
                 val mine = m.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Box(
+                    Column(
                         Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
                             .background(if (mine) Accent else Card).padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
+                        if (m.image != null) {
+                            Image(
+                                bitmap = m.image.asImageBitmap(), contentDescription = null,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Fit
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
                         // SelectionContainer: long-press any reply (including code) to select and copy.
                         SelectionContainer { Text(m.text, color = Color.White, fontSize = 15.sp) }
                     }
@@ -165,6 +219,9 @@ fun HayatScreen(speak: (String) -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { cameraLauncher.launch(null) }) {
+                Icon(Icons.Filled.CameraAlt, contentDescription = "Camera", tint = Accent2)
+            }
             OutlinedTextField(
                 value = input, onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
@@ -204,7 +261,7 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "Privacy: keys, contacts aur location sirf aapke phone par rehti hain. " +
-                        "Aapka likha hua text jawab ke liye chuni hui AI service (Groq/Gemini/OpenRouter) ko bheja jata hai. " +
+                        "Aapka likha hua text jawab ke liye chuni hui service (Groq/Gemini/OpenRouter, aur hadith/stock/image commands par unki websites) ko bheja jata hai. " +
                         "HAYAT koi data apne server par save nahi karti.",
                         fontSize = 11.sp, color = Color(0xFF9A9AB5)
                     )

@@ -1,23 +1,20 @@
-# HAYAT - source project (v3.2)
+# HAYAT - source project (v3.4)
 
-Android assistant (Kotlin + Jetpack Compose).
+Android assistant (Kotlin + Jetpack Compose). Private personal build.
 
-## Features
-- Chat UI + mic (speech to text) + spoken replies (TextToSpeech); replies are selectable/copyable
-- Offline commands (Roman Urdu, English, and basic Urdu script):
-  `<name> ko call karo`, `whatsapp <name> <message>`, `open <app>` / `<app> kholo`, `youtube <query>`, `torch on/off`, `time`
-- Phonetic contact/app matching (e.g. Ibrahim ~ Abraham)
-- Emergency: say `emergency` / `madad karo` -> SMS with Google Maps location to your emergency number (set in Settings)
-- AI router: Groq -> Gemini -> OpenRouter (first working one answers)
+## Commands (Roman Urdu / English / basic Urdu script)
+- Local: `<name> ko call karo`, `whatsapp <name> <message>`, `open <app>` / `<app> kholo`, `youtube <query>`, `torch on/off`, `time`, `emergency` / `madad karo` (SMS + Maps location to your emergency number)
+- Online: `hadith <query>` (Sunnah API), `price AAPL` (Marketstack), `research <topic>` (Gemini + live Google Search), `image <prompt>` (free, saved to gallery), camera button (Gemini vision)
+- Anything else: AI router Groq -> Gemini -> OpenRouter
+- Friend mode: if the app is open and idle for 5 minutes, HAYAT checks in on you
 
-## API keys (never in source)
-1. In the app: gear icon -> paste keys (stored on the phone only), or
-2. At build time: add GitHub repo secrets `GROQ_KEY`, `GEMINI_KEY`, `OPENROUTER_KEY`. The workflow injects them into the APK.
-   Note: a key inside a distributed APK can be extracted. For public downloads, let each user enter their own key.
+## Keys
+`hayat-source/keys.properties` (PRIVATE repo only) or GitHub secrets, or in-app gear icon.
+AI features need at least one of GROQ_KEY / GEMINI_KEY / OPENROUTER_KEY. `research` and camera need GEMINI_KEY.
+If you ever copy this project to a public repo: delete keys.properties first.
 
 ## Build
-GitHub Actions: Actions tab -> "Build HAYAT source APK" -> Run workflow -> download the artifact.
-Local: JDK 17, Gradle 8.7+, `gradle assembleDebug` inside `hayat-source/`.
+Actions tab -> "Build HAYAT source APK" -> Run workflow -> download artifact.
 
 ## Not included yet
-Wake word, floating bubble, screen-control agent, camera/vision, character avatar, deep research, image creator, Pashto.
+Wake word, floating bubble, screen-control agent (Accessibility), animated character avatar, Pashto.
