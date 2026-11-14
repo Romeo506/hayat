@@ -3,9 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Optional build-time keys. Set them as GitHub Actions secrets (GROQ_KEY, GEMINI_KEY, OPENROUTER_KEY)
-// or as environment variables. They are NEVER stored in the repo.
-fun envKey(name: String): String = (System.getenv(name) ?: "").replace("\"", "")
+// Keys are read from hayat-source/keys.properties (private repo only) or, if missing,
+// from environment variables / GitHub secrets (GROQ_KEY, GEMINI_KEY, OPENROUTER_KEY).
+val keyProps = java.util.Properties().apply {
+    val f = rootProject.file("keys.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun envKey(name: String): String =
+    (keyProps.getProperty(name) ?: System.getenv(name) ?: "").trim().replace("\"", "")
 
 android {
     namespace = "com.romeo.hayat"
@@ -15,8 +20,8 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "3.2"
+        versionCode = 3
+        versionName = "3.3"
         buildConfigField("String", "GROQ_KEY", "\"${envKey("GROQ_KEY")}\"")
         buildConfigField("String", "GEMINI_KEY", "\"${envKey("GEMINI_KEY")}\"")
         buildConfigField("String", "OPENROUTER_KEY", "\"${envKey("OPENROUTER_KEY")}\"")
