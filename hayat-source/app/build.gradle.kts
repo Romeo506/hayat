@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Optional build-time keys. Set them as GitHub Actions secrets (GROQ_KEY, GEMINI_KEY, OPENROUTER_KEY)
+// or as environment variables. They are NEVER stored in the repo.
+fun envKey(name: String): String = (System.getenv(name) ?: "").replace("\"", "")
+
 android {
     namespace = "com.romeo.hayat"
     compileSdk = 34
@@ -11,8 +15,11 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "3.1"
+        versionCode = 2
+        versionName = "3.2"
+        buildConfigField("String", "GROQ_KEY", "\"${envKey("GROQ_KEY")}\"")
+        buildConfigField("String", "GEMINI_KEY", "\"${envKey("GEMINI_KEY")}\"")
+        buildConfigField("String", "OPENROUTER_KEY", "\"${envKey("OPENROUTER_KEY")}\"")
     }
 
     buildTypes {
@@ -29,6 +36,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"

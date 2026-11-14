@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
@@ -72,7 +75,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HayatScreen(speak: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -88,7 +90,7 @@ fun HayatScreen(speak: (String) -> Unit) {
         if (q.isEmpty() || busy) return
         messages.add(Msg("user", q))
         input = ""
-        val quick = Brain.handleCommand(ctx, q)
+        val quick = try { Brain.handleCommand(ctx, q) } catch (e: Exception) { "Command chalane mein masla: ${e.message}" }
         if (quick != null) {
             messages.add(Msg("assistant", quick))
             speak(quick)
@@ -113,7 +115,10 @@ fun HayatScreen(speak: (String) -> Unit) {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     LaunchedEffect(Unit) {
-        permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
+        permLauncher.launch(arrayOf(
+            Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION
+        ))
     }
     LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.size) }
 
@@ -129,10 +134,7 @@ fun HayatScreen(speak: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Accent2))),
                 contentAlignment = Alignment.Center
@@ -154,7 +156,10 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Box(
                         Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
                             .background(if (mine) Accent else Card).padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) { Text(m.text, color = Color.White, fontSize = 15.sp) }
+                    ) {
+                        // SelectionContainer: long-press any reply (including code) to select and copy.
+                        SelectionContainer { Text(m.text, color = Color.White, fontSize = 15.sp) }
+                    }
                 }
             }
         }
@@ -176,20 +181,43 @@ fun HayatScreen(speak: (String) -> Unit) {
     }
 
     if (showSettings) {
-        var key by remember { mutableStateOf("") }
+        var groq by remember { mutableStateOf("") }
+        var gemini by remember { mutableStateOf("") }
+        var openrouter by remember { mutableStateOf("") }
+        var emergency by remember { mutableStateOf(Brain.get(ctx, Brain.K_EMERGENCY)) }
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("AI key (ek baar)") },
+            title = { Text("Settings") },
             text = {
-                Column {
-                    Text("Free Groq key yahan paste karein. Ye sirf aapke phone mein save hoti hai.", fontSize = 13.sp)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("AI keys (kam az kam ek). Sirf aapke phone mein save hoti hain. Khali chhoda to purani key rahegi.", fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true, placeholder = { Text("gsk_...") })
-                    if (Brain.hasKey(ctx)) Text("Key pehle se saved hai.", fontSize = 12.sp, color = Color(0xFF7CFFB2))
+                    OutlinedTextField(value = groq, onValueChange = { groq = it }, singleLine = true, label = { Text("Groq key") })
+                    OutlinedTextField(value = gemini, onValueChange = { gemini = it }, singleLine = true, label = { Text("Gemini key") })
+                    OutlinedTextField(value = openrouter, onValueChange = { openrouter = it }, singleLine = true, label = { Text("OpenRouter key") })
+                    if (Brain.hasAnyKey(ctx)) Text("Key available hai.", fontSize = 12.sp, color = Color(0xFF7CFFB2))
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = emergency, onValueChange = { emergency = it }, singleLine = true,
+                        label = { Text("Emergency number") }, placeholder = { Text("+92...") }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Privacy: keys, contacts aur location sirf aapke phone par rehti hain. " +
+                        "Aapka likha hua text jawab ke liye chuni hui AI service (Groq/Gemini/OpenRouter) ko bheja jata hai. " +
+                        "HAYAT koi data apne server par save nahi karti.",
+                        fontSize = 11.sp, color = Color(0xFF9A9AB5)
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { if (key.isNotBlank()) Brain.saveKey(ctx, key); showSettings = false }) { Text("Save") }
+                TextButton(onClick = {
+                    Brain.put(ctx, Brain.K_GROQ, groq)
+                    Brain.put(ctx, Brain.K_GEMINI, gemini)
+                    Brain.put(ctx, Brain.K_OPENROUTER, openrouter)
+                    Brain.put(ctx, Brain.K_EMERGENCY, emergency)
+                    showSettings = false
+                }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancel") } }
         )
