@@ -1,0 +1,197 @@
+package com.romeo.hayat
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private val Bg = Color(0xFF0B0B14)
+private val Card = Color(0xFF1A1A2E)
+private val Accent = Color(0xFFB36BFF)
+private val Accent2 = Color(0xFFFF6BB5)
+
+data class Msg(val role: String, val text: String)
+
+class MainActivity : ComponentActivity() {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                tts?.language = Locale("en", "IN")
+                tts?.setPitch(1.15f)
+            }
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Card)) {
+                HayatScreen(speak = { text ->
+                    if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                })
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HayatScreen(speak: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val messages = remember { mutableStateListOf(Msg("assistant", "Salam! Main HAYAT hoon. Boliye ya likhiye, main madad ke liye hazir hoon.")) }
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    fun send(text: String) {
+        val q = text.trim()
+        if (q.isEmpty() || busy) return
+        messages.add(Msg("user", q))
+        input = ""
+        val quick = Brain.handleCommand(ctx, q)
+        if (quick != null) {
+            messages.add(Msg("assistant", quick))
+            speak(quick)
+            return
+        }
+        busy = true
+        scope.launch {
+            val history = messages.map { it.role to it.text }
+            val reply = withContext(Dispatchers.IO) { Brain.askAi(ctx, history) }
+            messages.add(Msg("assistant", reply))
+            speak(reply)
+            busy = false
+        }
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) send(spoken)
+        }
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    LaunchedEffect(Unit) {
+        permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
+    }
+    LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.size) }
+
+    fun startMic() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Boliye...")
+        }
+        try { micLauncher.launch(i) } catch (e: Exception) {
+            messages.add(Msg("assistant", "Is phone mein voice recognition available nahi hai."))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Accent2))),
+                contentAlignment = Alignment.Center
+            ) { Text("H", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Text(if (busy) "soch rahi hoon..." else "online", color = Color(0xFF9A9AB5), fontSize = 12.sp)
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+            }
+        }
+
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(messages) { m ->
+                val mine = m.role == "user"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Box(
+                        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (mine) Accent else Card).padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) { Text(m.text, color = Color.White, fontSize = 15.sp) }
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Yahan likhiye...") },
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4
+            )
+            Spacer(Modifier.width(6.dp))
+            IconButton(onClick = { send(input) }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = Accent) }
+            FilledIconButton(onClick = { startMic() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent2)) {
+                Icon(Icons.Filled.Mic, contentDescription = "Mic", tint = Color.White)
+            }
+        }
+    }
+
+    if (showSettings) {
+        var key by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("AI key (ek baar)") },
+            text = {
+                Column {
+                    Text("Free Groq key yahan paste karein. Ye sirf aapke phone mein save hoti hai.", fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true, placeholder = { Text("gsk_...") })
+                    if (Brain.hasKey(ctx)) Text("Key pehle se saved hai.", fontSize = 12.sp, color = Color(0xFF7CFFB2))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (key.isNotBlank()) Brain.saveKey(ctx, key); showSettings = false }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancel") } }
+        )
+    }
+}
