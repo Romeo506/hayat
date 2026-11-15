@@ -13,6 +13,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -46,10 +50,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val Bg = Color(0xFF0B0B14)
-private val Card = Color(0xFF1A1A2E)
-private val Accent = Color(0xFFB36BFF)
-private val Accent2 = Color(0xFFFF6BB5)
+private val Cyan = Color(0xFF00E5FF)
+private val Violet = Color(0xFF7C4DFF)
+private val Pink = Color(0xFFFF6BB5)
+private val Muted = Color(0xFFA9B4D6)
 
 data class Msg(val role: String, val text: String, val image: Bitmap? = null)
 
@@ -59,6 +63,10 @@ private val checkIns = listOf(
     "Thora pani pee lein aur aankhon ko aaram dein. Neend poori ho rahi hai na?",
     "Main yahin hoon. Koi kaam ho ya bas gup shup, bata dein."
 )
+
+/** Frosted-glass look: translucent fill with a thin light border. */
+private fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), alpha: Float = 0.07f): Modifier =
+    this.clip(shape).background(Color.White.copy(alpha = alpha)).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
@@ -74,10 +82,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Card)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Color(0xFF05060F), surface = Color(0xFF12122A))) {
                 HayatScreen(speak = { text ->
-                    // ElevenLabs girl/boy voice; built-in TTS only as a fallback.
+                    // ElevenLabs girl/boy voice; the phone's own TTS is only a fallback.
                     Voice.speak(applicationContext, text) { t ->
+                        Voice.markFallbackSpeaking(t)
                         if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
                     }
                 })
@@ -93,6 +102,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun QuickChip(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.glass(RoundedCornerShape(50), 0.09f).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp)
+    ) { Text(label, color = Color.White, fontSize = 13.sp) }
+}
+
+@Composable
 fun HayatScreen(speak: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -103,6 +119,29 @@ fun HayatScreen(speak: (String) -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var lastActive by remember { mutableStateOf(System.currentTimeMillis()) }
     var checkInIndex by remember { mutableStateOf(0) }
+    var listening by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+    var happy by remember { mutableStateOf(false) }
+    var happyCount by remember { mutableStateOf(0) }
+
+    // Keep the orb in sync with whether HAYAT is really speaking.
+    LaunchedEffect(Unit) { while (true) { speaking = Voice.isSpeaking; delay(150) } }
+    LaunchedEffect(happyCount) { if (happyCount > 0) { happy = true; delay(2500); happy = false } }
+
+    val orbState = when {
+        busy -> OrbState.THINKING
+        listening -> OrbState.LISTENING
+        speaking -> OrbState.SPEAKING
+        happy -> OrbState.HAPPY
+        else -> OrbState.IDLE
+    }
+    val stateLabel = when (orbState) {
+        OrbState.IDLE -> "tayyar"
+        OrbState.LISTENING -> "sun rahi hoon..."
+        OrbState.THINKING -> "soch rahi hoon..."
+        OrbState.SPEAKING -> "bol rahi hoon..."
+        OrbState.HAPPY -> "khush!"
+    }
 
     // Friend mode: if the app is open and nothing happens for 5 minutes, HAYAT checks in.
     LaunchedEffect(lastActive) {
@@ -120,6 +159,7 @@ fun HayatScreen(speak: (String) -> Unit) {
         val q = text.trim()
         if (q.isEmpty() || busy) return
         lastActive = System.currentTimeMillis()
+        if (Regex("shukr|thank|zabardast|wah|great|love", RegexOption.IGNORE_CASE).containsMatchIn(q)) happyCount++
         messages.add(Msg("user", q))
         input = ""
         val quick = try { Brain.handleCommand(ctx, q) } catch (e: Exception) { "Command chalane mein masla: ${e.message}" }
@@ -142,6 +182,7 @@ fun HayatScreen(speak: (String) -> Unit) {
     }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        listening = false
         if (res.resultCode == Activity.RESULT_OK) {
             val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) send(spoken)
@@ -170,7 +211,7 @@ fun HayatScreen(speak: (String) -> Unit) {
             Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION
         ))
     }
-    LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.size) }
+    LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.lastIndex) }
 
     fun startMic() {
         Voice.stop()
@@ -179,120 +220,152 @@ fun HayatScreen(speak: (String) -> Unit) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Boliye...")
         }
+        listening = true
         try { micLauncher.launch(i) } catch (e: Exception) {
+            listening = false
             messages.add(Msg("assistant", "Is phone mein voice recognition available nahi hai."))
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Accent2))),
-                contentAlignment = Alignment.Center
-            ) { Text("H", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text(if (busy) "soch rahi hoon..." else "online", color = Color(0xFF9A9AB5), fontSize = 12.sp)
-            }
-            IconButton(onClick = { showSettings = true }) {
-                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
-            }
-        }
+    Box(Modifier.fillMaxSize()) {
+        HoloBackground()
 
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(messages) { m ->
-                val mine = m.role == "user"
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Column(
-                        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (mine) Accent else Card).padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        if (m.image != null) {
-                            Image(
-                                bitmap = m.image.asImageBitmap(), contentDescription = null,
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)),
-                                contentScale = ContentScale.Fit
-                            )
-                            Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            // Top bar
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 5.sp)
+                    Text(stateLabel, color = Cyan, fontSize = 12.sp)
+                }
+                Box(
+                    Modifier.size(42.dp).glass(CircleShape, 0.10f).clickable { showSettings = true },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White) }
+            }
+
+            // Living AI Orb
+            Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
+                LivingOrb(orbState, Modifier.size(170.dp))
+            }
+
+            // Quick actions: fill the command so you only type the topic
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickChip("Research") { input = "research " }
+                QuickChip("Image") { input = "image " }
+                QuickChip("Hadith") { input = "hadith " }
+                QuickChip("Stock") { input = "price " }
+            }
+
+            // Chat
+            LazyColumn(
+                Modifier.weight(1f).padding(horizontal = 12.dp),
+                state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(messages) { m ->
+                    val mine = m.role == "user"
+                    val shape = RoundedCornerShape(20.dp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                        val bubble = if (mine)
+                            Modifier.widthIn(max = 300.dp).clip(shape)
+                                .background(Brush.linearGradient(listOf(Violet, Color(0xFF00B8D4))), shape)
+                        else
+                            Modifier.widthIn(max = 300.dp).clip(shape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Cyan.copy(alpha = 0.35f), shape)
+                        Column(bubble.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            if (m.image != null) {
+                                Image(
+                                    bitmap = m.image.asImageBitmap(), contentDescription = null,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)),
+                                    contentScale = ContentScale.Fit
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            // Long-press any reply (including code) to select and copy.
+                            SelectionContainer { Text(m.text, color = Color.White, fontSize = 15.sp) }
                         }
-                        // SelectionContainer: long-press any reply (including code) to select and copy.
-                        SelectionContainer { Text(m.text, color = Color.White, fontSize = 15.sp) }
                     }
                 }
             }
-        }
 
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { cameraLauncher.launch(null) }) {
-                Icon(Icons.Filled.CameraAlt, contentDescription = "Camera", tint = Accent2)
-            }
-            OutlinedTextField(
-                value = input, onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Yahan likhiye...") },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 4
-            )
-            Spacer(Modifier.width(6.dp))
-            IconButton(onClick = { send(input) }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = Accent) }
-            FilledIconButton(onClick = { startMic() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent2)) {
-                Icon(Icons.Filled.Mic, contentDescription = "Mic", tint = Color.White)
+            // Input bar
+            Row(
+                Modifier.fillMaxWidth().padding(12.dp).glass(RoundedCornerShape(30.dp), 0.09f).padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { cameraLauncher.launch(null) }) {
+                    Icon(Icons.Filled.CameraAlt, contentDescription = "Camera", tint = Pink)
+                }
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Yahan likhiye...", color = Muted) },
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        cursorColor = Cyan
+                    )
+                )
+                IconButton(onClick = { send(input) }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = Cyan) }
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Violet, Pink)))
+                        .clickable { startMic() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Mic, contentDescription = "Mic", tint = Color.White) }
             }
         }
     }
 
     if (showSettings) {
-        var groq by remember { mutableStateOf("") }
-        var gemini by remember { mutableStateOf("") }
-        var openrouter by remember { mutableStateOf("") }
         var emergency by remember { mutableStateOf(Brain.get(ctx, Brain.K_EMERGENCY)) }
         var voice by remember { mutableStateOf(Voice.gender(ctx)) }
+        var voiceStatus by remember { mutableStateOf(Voice.status) }
+        LaunchedEffect(Unit) { while (true) { voiceStatus = Voice.status; delay(300) } }
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("Settings") },
+            containerColor = Color(0xFF12122A),
+            title = { Text("Settings", color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Awaaz chunein (ElevenLabs)", fontSize = 13.sp)
+                    Text("Awaaz", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val pick: (String) -> Unit = { g ->
                             voice = g
                             Voice.setGender(ctx, g)
-                            speak("Salam! Main Hayat hoon. Aap ki voice assistant.")
+                            speak("Salam! Main Hayat hoon. Kya haal hai?")
                         }
                         if (voice == "female") Button(onClick = { pick("female") }) { Text("Larki") }
                         else OutlinedButton(onClick = { pick("female") }) { Text("Larki") }
                         if (voice == "male") Button(onClick = { pick("male") }) { Text("Larka") }
                         else OutlinedButton(onClick = { pick("male") }) { Text("Larka") }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text("AI keys (kam az kam ek). Sirf aapke phone mein save hoti hain. Khali chhoda to purani key rahegi.", fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = groq, onValueChange = { groq = it }, singleLine = true, label = { Text("Groq key") })
-                    OutlinedTextField(value = gemini, onValueChange = { gemini = it }, singleLine = true, label = { Text("Gemini key") })
-                    OutlinedTextField(value = openrouter, onValueChange = { openrouter = it }, singleLine = true, label = { Text("OpenRouter key") })
-                    if (Brain.hasAnyKey(ctx)) Text("Key available hai.", fontSize = 12.sp, color = Color(0xFF7CFFB2))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(voiceStatus, color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+                    Text("Emergency number", color = Color.White, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = emergency, onValueChange = { emergency = it }, singleLine = true,
-                        label = { Text("Emergency number") }, placeholder = { Text("+92...") }
+                        placeholder = { Text("+92...") },
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
                     Text(
-                        "Privacy: keys, contacts aur location sirf aapke phone par rehti hain. " +
-                        "Aapka likha hua text jawab ke liye chuni hui service (Groq/Gemini/OpenRouter), awaaz ke liye ElevenLabs, " +
-                        "aur hadith/stock/image commands par unki websites ko bheja jata hai. " +
+                        "Privacy: contacts, location aur keys sirf aapke phone par rehti hain. " +
+                        "Jawab ke liye aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
                         "HAYAT koi data apne server par save nahi karti.",
-                        fontSize = 11.sp, color = Color(0xFF9A9AB5)
+                        fontSize = 11.sp, color = Muted
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    Brain.put(ctx, Brain.K_GROQ, groq)
-                    Brain.put(ctx, Brain.K_GEMINI, gemini)
-                    Brain.put(ctx, Brain.K_OPENROUTER, openrouter)
                     Brain.put(ctx, Brain.K_EMERGENCY, emergency)
                     showSettings = false
                 }) { Text("Save") }

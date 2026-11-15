@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * HAYAT voice: ElevenLabs text-to-speech with a girl / boy voice.
  * Falls back to the phone's built-in TTS if there is no key, no internet or an error.
+ * [status] always says what really happened, so a silent failure can be diagnosed in Settings.
  */
 object Voice {
     const val K_GENDER = "voice_gender"          // "female" or "male"
@@ -28,7 +29,18 @@ object Voice {
     private var player: MediaPlayer? = null
     private val generation = AtomicInteger(0)
 
-    private class HttpException(val code: Int) : Exception("HTTP $code")
+    @Volatile var status: String = "Awaaz abhi use nahi hui."
+    @Volatile private var playing = false
+    @Volatile private var fallbackUntil = 0L
+
+    val isSpeaking: Boolean get() = playing || System.currentTimeMillis() < fallbackUntil
+
+    /** Called when the phone's own TTS speaks, so the orb can still show the speaking state. */
+    fun markFallbackSpeaking(text: String) {
+        fallbackUntil = System.currentTimeMillis() + text.length * 70L + 500L
+    }
+
+    private class HttpException(val code: Int, val detail: String) : Exception("HTTP $code")
 
     fun gender(ctx: Context): String = Brain.get(ctx, K_GENDER).ifBlank { "female" }
     fun setGender(ctx: Context, g: String) = Brain.put(ctx, K_GENDER, g)
@@ -37,6 +49,7 @@ object Voice {
 
     fun stop() {
         synchronized(lock) {
+            playing = false
             try { player?.stop() } catch (e: Exception) { /* ignore */ }
             try { player?.release() } catch (e: Exception) { /* ignore */ }
             player = null
@@ -48,19 +61,39 @@ object Voice {
         val text = clean(raw)
         if (text.isBlank()) return
         val k = key(ctx)
-        if (k.isBlank()) { fallback(text); return }
+        if (k.isBlank()) {
+            status = "ElevenLabs key nahi mili (keys.properties mein ELEVENLABS_KEY). Phone ki awaaz use ho rahi hai."
+            fallback(text)
+            return
+        }
         val app = ctx.applicationContext
+        val label = if (gender(app) == "female") "larki" else "larka"
         val mine = generation.incrementAndGet()
         stop()
         Thread {
             try {
                 val file = synth(app, k, text)
                 if (mine != generation.get()) { file.delete(); return@Thread }
+                status = "ElevenLabs $label awaaz chal rahi hai."
                 play(file)
             } catch (e: Exception) {
+                status = describe(e) + " Phone ki awaaz use ho rahi hai."
                 if (mine == generation.get()) fallback(text)
             }
         }.start()
+    }
+
+    private fun describe(e: Exception): String {
+        if (e is HttpException) {
+            val d = if (e.detail.isBlank()) "" else " (${e.detail})"
+            return when (e.code) {
+                401 -> "ElevenLabs 401: key galat hai ya key mein Text to Speech permission off hai.$d"
+                402, 403 -> "ElevenLabs ${e.code}: is plan par ye voice ya feature allowed nahi.$d"
+                429 -> "ElevenLabs 429: limit ya credits khatam.$d"
+                else -> "ElevenLabs error ${e.code}.$d"
+            }
+        }
+        return "Internet ya awaaz ka masla: ${e.message}."
     }
 
     // Removes code blocks, links and markdown symbols and keeps it short (saves ElevenLabs credits).
@@ -111,7 +144,10 @@ object Voice {
         conn.setRequestProperty("Accept", "audio/mpeg")
         conn.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = conn.responseCode
-        if (code !in 200..299) throw HttpException(code)
+        if (code !in 200..299) {
+            val detail = try { conn.errorStream?.bufferedReader()?.readText()?.take(160) ?: "" } catch (e: Exception) { "" }
+            throw HttpException(code, detail)
+        }
         val f = File(ctx.cacheDir, "hayat_voice_${System.nanoTime()}.mp3")
         conn.inputStream.use { input -> f.outputStream().use { out -> input.copyTo(out) } }
         return f
@@ -150,9 +186,15 @@ object Voice {
             mp.setOnCompletionListener {
                 try { it.release() } catch (e: Exception) { /* ignore */ }
                 f.delete()
-                synchronized(lock) { if (player === it) player = null }
+                synchronized(lock) { if (player === it) { player = null; playing = false } }
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                playing = false
+                status = "Awaaz ki file chalane mein masla aaya."
+                true
             }
             player = mp
+            playing = true
             mp.start()
         }
     }
