@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hayat_icon_bg">#070B18</color>
+    <style name="Theme.Hayat" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/hayat_icon_bg</item>
+        <item name="android:statusBarColor">@color/hayat_icon_bg</item>
+        <item name="android:navigationBarColor">@color/hayat_icon_bg</item>
+    </style>
+</resources>
