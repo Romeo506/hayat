@@ -91,7 +91,7 @@ class RemoteClient(private val store: ControllerStore) {
     fun pair(p: PairingPayload, pin: String): PairedReceiver {
         val expectedId = p.serverId
         val sock = open(p.host, p.port)
-        sock.use {
+        try {
             val sess = Handshake.client(
                 DataInputStream(BufferedInputStream(sock.getInputStream())),
                 DataOutputStream(BufferedOutputStream(sock.getOutputStream())),
@@ -108,6 +108,8 @@ class RemoteClient(private val store: ControllerStore) {
             val receiver = PairedReceiver(Crypto.b64(sess.peerId), p.name, p.host, p.port, Crypto.b64(sess.pairKey))
             store.save(receiver)
             return receiver
+        } finally {
+            runCatching { sock.close() }
         }
     }
 
@@ -146,7 +148,7 @@ class RemoteClient(private val store: ControllerStore) {
      * answer arrives, it is NOT resent: the command may or may not have run.
      */
     fun send(cmd: String): Ack {
-        synchronized(lock) {
+        return synchronized(lock) {
             val r = current ?: throw IOException("Not connected")
             val id = UUID.randomUUID().toString()
             val payload = CommandMsg(id, cmd).toJson()
@@ -158,10 +160,12 @@ class RemoteClient(private val store: ControllerStore) {
                 channel!!.sendText(payload)
             }
             try {
-                while (true) {
+                var result: Ack? = null
+                while (result == null) {
                     val msg = JSONObject(channel!!.receiveText())
-                    if (msg.optString("t") == "ack" && msg.optString("id") == id) return Ack.parse(msg)
+                    if (msg.optString("t") == "ack" && msg.optString("id") == id) result = Ack.parse(msg)
                 }
+                checkNotNull(result)
             } catch (e: Exception) {
                 closeQuietly()
                 state.value = State.Failed("No answer from receiver (${describe(e)}). The command may or may not have run.")
