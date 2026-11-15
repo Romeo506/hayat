@@ -89,6 +89,7 @@ class RemoteClient(private val store: ControllerStore) {
 
     /** First-time pairing. The receiver must be showing a live QR code and PIN. */
     fun pair(p: PairingPayload, pin: String): PairedReceiver {
+        val expectedId = p.serverId
         val sock = open(p.host, p.port)
         sock.use {
             val sess = Handshake.client(
@@ -98,7 +99,7 @@ class RemoteClient(private val store: ControllerStore) {
                 Handshake.MODE_PAIR,
                 PairingWindow.material(p.secret, pin),
             )
-            if (p.serverId != null && !p.serverId.contentEquals(sess.peerId)) {
+            if (expectedId != null && !expectedId.contentEquals(sess.peerId)) {
                 throw IOException("Receiver identity does not match the QR code")
             }
             sess.channel.sendText(JSONObject().put("t", "hello").put("name", Build.MODEL ?: "Phone").toString())
@@ -144,27 +145,28 @@ class RemoteClient(private val store: ControllerStore) {
      * could be written, it reconnects once and resends. If the command was written but no
      * answer arrives, it is NOT resent: the command may or may not have run.
      */
-    fun send(cmd: String): Ack = synchronized(lock) {
-        val r = current ?: throw IOException("Not connected")
-        val id = UUID.randomUUID().toString()
-        val payload = CommandMsg(id, cmd).toJson()
-        try {
-            channel?.sendText(payload) ?: throw IOException("Not connected")
-        } catch (e: IOException) {
-            connectLocked(r)
-            channel!!.sendText(payload)
-        }
-        try {
-            while (true) {
-                val msg = JSONObject(channel!!.receiveText())
-                if (msg.optString("t") == "ack" && msg.optString("id") == id) return@synchronized Ack.parse(msg)
+    fun send(cmd: String): Ack {
+        synchronized(lock) {
+            val r = current ?: throw IOException("Not connected")
+            val id = UUID.randomUUID().toString()
+            val payload = CommandMsg(id, cmd).toJson()
+            try {
+                val ch = channel ?: throw IOException("Not connected")
+                ch.sendText(payload)
+            } catch (e: IOException) {
+                connectLocked(r)
+                channel!!.sendText(payload)
             }
-            @Suppress("UNREACHABLE_CODE")
-            throw IOException("unreachable")
-        } catch (e: Exception) {
-            closeQuietly()
-            state.value = State.Failed("No answer from receiver (${describe(e)}). The command may or may not have run.")
-            throw e
+            try {
+                while (true) {
+                    val msg = JSONObject(channel!!.receiveText())
+                    if (msg.optString("t") == "ack" && msg.optString("id") == id) return Ack.parse(msg)
+                }
+            } catch (e: Exception) {
+                closeQuietly()
+                state.value = State.Failed("No answer from receiver (${describe(e)}). The command may or may not have run.")
+                throw e
+            }
         }
     }
 
@@ -231,23 +233,26 @@ class NsdDiscovery(
         running = false
     }
 
+    private fun finishResolve() {
+        synchronized(this) { resolving = false }
+        next()
+    }
+
     private fun next() {
-        val service: NsdServiceInfo
+        var service: NsdServiceInfo? = null
         synchronized(this) {
-            if (resolving) return
-            service = queue.removeFirstOrNull() ?: return
-            resolving = true
+            if (!resolving) {
+                service = queue.removeFirstOrNull()
+                if (service != null) resolving = true
+            }
         }
-        val done = {
-            synchronized(this) { resolving = false }
-            next()
-        }
+        val target = service ?: return
         @Suppress("DEPRECATION")
         nsd.resolveService(
-            service,
+            target,
             object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                    done()
+                    finishResolve()
                 }
 
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
@@ -256,7 +261,7 @@ class NsdDiscovery(
                         val id = serviceInfo.attributes["id"]?.let { String(it) }
                         onFound(Discovered(serviceInfo.serviceName, host, serviceInfo.port, id))
                     }
-                    done()
+                    finishResolve()
                 }
             },
         )
