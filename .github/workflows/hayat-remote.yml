@@ -44,8 +44,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # The ubuntu-latest runner already ships the Android SDK. Only the licences need accepting
+      # (android-actions/setup-android fails here: "Failed to find package 'tools'").
+      - name: Accept Android SDK licences
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-<unset>}  ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-<unset>}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n1 || true)"
+          echo "sdkmanager: ${SDKMANAGER:-not found}"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > build-logs/05-licenses.log 2>&1 || true
+            tail -n 3 build-logs/05-licenses.log
+          fi
+          echo "sdk.dir=$SDK" > "${{ steps.locate.outputs.project_dir }}/local.properties"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
