@@ -1,0 +1,107 @@
+name: Build HAYAT REMOTE
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_zip:
+        description: "Optional: path of a project ZIP inside the repo (empty = hayat-remote*.zip at root, else hayat-remote/)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "hayat-remote/**"
+      - "hayat-remote*.zip"
+      - ".github/workflows/hayat-remote.yml"
+      - ".github/scripts/locate_hayat_remote.py"
+
+concurrency:
+  group: hayat-remote-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Locate (and safely extract) the project
+        id: locate
+        env:
+          ZIP_INPUT: ${{ github.event.inputs.project_zip }}
+        run: |
+          mkdir -p build-logs dist
+          python3 .github/scripts/locate_hayat_remote.py 2>&1 | tee build-logs/00-locate.log
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Gradle validation (project structure and plugin resolution)
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle projects --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/10-validate.log"
+
+      - name: Unit tests (handshake, pairing, crypto)
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle :core:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/20-unit-tests.log"
+
+      - name: Build debug APKs
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle :controller:assembleDebug :receiver:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-logs/30-assemble.log"
+
+      - name: Collect APKs
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          cp controller/build/outputs/apk/debug/controller-debug.apk "$GITHUB_WORKSPACE/dist/HAYAT-REMOTE-controller-debug.apk"
+          cp receiver/build/outputs/apk/debug/receiver-debug.apk "$GITHUB_WORKSPACE/dist/HAYAT-REMOTE-receiver-debug.apk"
+          ls -l "$GITHUB_WORKSPACE/dist"
+
+      - name: Collect test reports
+        if: always()
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build-logs/test-reports"
+          cp -r core/build/reports/tests "$GITHUB_WORKSPACE/build-logs/test-reports/" 2>/dev/null || true
+          cp -r core/build/test-results "$GITHUB_WORKSPACE/build-logs/test-reports/" 2>/dev/null || true
+
+      - name: Failure diagnostics
+        if: failure()
+        run: |
+          {
+            echo "## HAYAT REMOTE build failed"
+            echo "Key lines from the logs (full logs are in the build-logs artifact):"
+            echo '```'
+            grep -hE "^e: |error:|FAILED|What went wrong|Execution failed|Could not resolve|AssertionError|Test.*FAILED" build-logs/*.log | head -80 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APKs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAYAT-REMOTE-apks
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAYAT-REMOTE-build-logs
+          path: build-logs/
+          if-no-files-found: warn
