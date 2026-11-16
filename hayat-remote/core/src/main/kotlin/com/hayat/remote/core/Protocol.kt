@@ -15,6 +15,38 @@ enum class AckStatus { EXECUTED, UNSUPPORTED, FAILED }
 object Commands {
     const val PING = "PING"
     const val CAPS = "CAPS"
+
+    const val UP = "UP"
+    const val DOWN = "DOWN"
+    const val LEFT = "LEFT"
+    const val RIGHT = "RIGHT"
+    const val OK = "OK"
+    const val BACK = "BACK"
+    const val HOME = "HOME"
+    const val MENU = "MENU"
+    const val RECENTS = "RECENTS"
+    const val ENTER = "ENTER"
+
+    const val VOL_UP = "VOL_UP"
+    const val VOL_DOWN = "VOL_DOWN"
+    const val MUTE = "MUTE"
+
+    const val PLAY_PAUSE = "PLAY_PAUSE"
+    const val STOP = "STOP"
+    const val NEXT = "NEXT"
+    const val PREV = "PREV"
+    const val REWIND = "REWIND"
+    const val FORWARD = "FORWARD"
+
+    const val APPS = "APPS"
+    const val LAUNCH = "LAUNCH"
+    const val TEXT = "TEXT"
+
+    const val MOUSE_MODE = "MOUSE_MODE"
+    const val MOUSE_MOVE = "MOUSE_MOVE"
+    const val CLICK = "CLICK"
+    const val LONG_CLICK = "LONG_CLICK"
+    const val SCROLL = "SCROLL"
 }
 
 data class CommandMsg(val id: String, val cmd: String, val args: JSONObject = JSONObject()) {
@@ -28,8 +60,9 @@ data class CommandMsg(val id: String, val cmd: String, val args: JSONObject = JS
 }
 
 /**
- * Every command is answered with exactly one Ack. UNSUPPORTED and FAILED carry a reason, so
- * the controller never has to guess whether something really happened.
+ * Every command is answered with exactly one Ack (except high-rate cursor moves, which the
+ * sender marks "noack"). UNSUPPORTED and FAILED carry a reason, so the controller never has
+ * to guess whether something really happened.
  */
 data class Ack(val id: String, val status: AckStatus, val detail: String) {
     fun toJson(): String =
