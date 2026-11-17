@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.view.KeyEvent
 import android.view.View
@@ -14,6 +15,7 @@ import com.hayat.remote.core.Commands
 import com.hayat.remote.core.Protocol
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -68,6 +70,7 @@ class CommandExecutor(context: Context) {
     fun execute(c: CommandMsg): Ack = when (c.cmd) {
         Commands.PING -> ok(c, "pong")
         Commands.CAPS -> ok(c, capabilities())
+        Commands.STATE -> state(c)
         Commands.UP -> dpad(c, KeyEvent.KEYCODE_DPAD_UP, View.FOCUS_UP)
         Commands.DOWN -> dpad(c, KeyEvent.KEYCODE_DPAD_DOWN, View.FOCUS_DOWN)
         Commands.LEFT -> dpad(c, KeyEvent.KEYCODE_DPAD_LEFT, View.FOCUS_LEFT)
@@ -76,11 +79,14 @@ class CommandExecutor(context: Context) {
         Commands.BACK -> global(c, AccessibilityService.GLOBAL_ACTION_BACK, KeyEvent.KEYCODE_BACK)
         Commands.HOME -> global(c, AccessibilityService.GLOBAL_ACTION_HOME, KeyEvent.KEYCODE_HOME)
         Commands.RECENTS -> global(c, AccessibilityService.GLOBAL_ACTION_RECENTS, KeyEvent.KEYCODE_APP_SWITCH)
+        Commands.POWER -> power(c)
         Commands.MENU -> rootKey(c, KeyEvent.KEYCODE_MENU, "Menu")
         Commands.ENTER -> rootKey(c, KeyEvent.KEYCODE_ENTER, "Enter")
         Commands.VOL_UP -> volume(c, AudioManager.ADJUST_RAISE)
         Commands.VOL_DOWN -> volume(c, AudioManager.ADJUST_LOWER)
         Commands.MUTE -> volume(c, AudioManager.ADJUST_TOGGLE_MUTE)
+        Commands.PLAY -> media(c, KeyEvent.KEYCODE_MEDIA_PLAY)
+        Commands.PAUSE -> media(c, KeyEvent.KEYCODE_MEDIA_PAUSE)
         Commands.PLAY_PAUSE -> media(c, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         Commands.STOP -> media(c, KeyEvent.KEYCODE_MEDIA_STOP)
         Commands.NEXT -> media(c, KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -89,6 +95,7 @@ class CommandExecutor(context: Context) {
         Commands.FORWARD -> media(c, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         Commands.APPS -> apps(c)
         Commands.LAUNCH -> launch(c)
+        Commands.SEARCH -> search(c)
         Commands.TEXT -> text(c)
         Commands.MOUSE_MODE -> mouseMode(c)
         Commands.MOUSE_MOVE -> mouseMove(c)
@@ -112,6 +119,19 @@ class CommandExecutor(context: Context) {
             .toString()
     }
 
+    /** Cheap status the phone polls: is accessibility on, and is a TV text field focused? */
+    private fun state(c: CommandMsg): Ack {
+        val o = JSONObject()
+        val s = svc()
+        if (s == null) {
+            o.put("a11y", false).put("editing", false).put("text", "")
+        } else {
+            val (editing, text) = s.editState()
+            o.put("a11y", true).put("editing", editing).put("text", text)
+        }
+        return ok(c, o.toString())
+    }
+
     private fun dpad(c: CommandMsg, keyCode: Int, direction: Int): Ack {
         if (root == true && ShellInput.key(keyCode)) return ok(c, "Key sent through root shell")
         val s = svc() ?: return needA11y(c)
@@ -133,6 +153,15 @@ class CommandExecutor(context: Context) {
         if (s != null) return if (s.performGlobalAction(action)) ok(c, "Done") else fail(c, "Android refused the action")
         if (root == true && ShellInput.key(keyCode)) return ok(c, "Key sent through root shell")
         return needA11y(c)
+    }
+
+    private fun power(c: CommandMsg): Ack {
+        val s = svc() ?: return needA11y(c)
+        return if (s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)) {
+            ok(c, "Power menu opened on the TV box (this is the box's menu, not the LCD's power)")
+        } else {
+            fail(c, "Android refused to open the power menu")
+        }
     }
 
     private fun rootKey(c: CommandMsg, keyCode: Int, name: String): Ack =
@@ -188,6 +217,32 @@ class CommandExecutor(context: Context) {
         } catch (e: Exception) {
             fail(c, e.message ?: "Could not start the app")
         }
+    }
+
+    /** Opens a YouTube (or web) search page on the box. Picking a result still needs a tap. */
+    private fun search(c: CommandMsg): Ack {
+        val q = c.args.optString("q", "").trim()
+        if (q.isEmpty()) return fail(c, "Nothing to search for")
+        val target = c.args.optString("target", "youtube")
+        val enc = URLEncoder.encode(q, "UTF-8")
+        val web = target == "web"
+        val url = if (web) "https://www.google.com/search?q=$enc" else "https://www.youtube.com/results?search_query=$enc"
+        val packages: List<String?> = if (web) {
+            listOf(null)
+        } else {
+            listOf("com.google.android.youtube.tv", "com.liskovsoft.smarttubetv", "com.google.android.youtube", null)
+        }
+        for (pkg in packages) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (pkg != null) intent.setPackage(pkg)
+            try {
+                app.startActivity(intent)
+                return ok(c, "Opened ${if (web) "web" else "YouTube"} search for \"$q\" in ${pkg ?: "the default app"}. Choose a result on the TV.")
+            } catch (e: Exception) {
+                // try the next app
+            }
+        }
+        return fail(c, "No app on the TV box could open the search page")
     }
 
     private fun text(c: CommandMsg): Ack {
