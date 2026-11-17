@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Lets your paired HAYAT phone press Back/Home/Recents, move focus, tap, scroll, move a mouse cursor and type on this TV box. It only acts on commands from phones you paired, and reads the screen only to find the focused item or text field.</string>
+</resources>
