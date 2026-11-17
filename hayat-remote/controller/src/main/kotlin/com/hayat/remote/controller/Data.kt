@@ -46,6 +46,10 @@ class ControllerStore(context: Context) {
 
     fun remove(id: String) = synchronized(lock) { write(load().filter { it.id != id }) }
 
+    fun lastId(): String? = synchronized(lock) { store.getString("last_id") }
+
+    fun setLastId(id: String) = synchronized(lock) { store.putString("last_id", id) }
+
     private fun load(): List<PairedReceiver> {
         val arr = JSONArray(store.getString("receivers") ?: "[]")
         return (0 until arr.length()).map {
@@ -147,11 +151,11 @@ class RemoteClient(private val store: ControllerStore) {
      * could be written, it reconnects once and resends. If the command was written but no
      * answer arrives, it is NOT resent: the command may or may not have run.
      */
-    fun send(cmd: String): Ack {
+    fun send(cmd: String, args: JSONObject = JSONObject()): Ack {
         return synchronized(lock) {
             val r = current ?: throw IOException("Not connected")
             val id = UUID.randomUUID().toString()
-            val payload = CommandMsg(id, cmd).toJson()
+            val payload = CommandMsg(id, cmd, args).toJson()
             try {
                 val ch = channel ?: throw IOException("Not connected")
                 ch.sendText(payload)
@@ -170,6 +174,19 @@ class RemoteClient(private val store: ControllerStore) {
                 closeQuietly()
                 state.value = State.Failed("No answer from receiver (${describe(e)}). The command may or may not have run.")
                 throw e
+            }
+        }
+    }
+
+    /** High-rate fire-and-forget commands (cursor moves). The receiver sends no reply. */
+    fun sendNoAck(cmd: String, args: JSONObject) {
+        synchronized(lock) {
+            val ch = channel ?: return
+            try {
+                ch.sendText(CommandMsg(UUID.randomUUID().toString(), cmd, args.put("noack", true)).toJson())
+            } catch (e: IOException) {
+                closeQuietly()
+                state.value = State.Failed(describe(e))
             }
         }
     }
