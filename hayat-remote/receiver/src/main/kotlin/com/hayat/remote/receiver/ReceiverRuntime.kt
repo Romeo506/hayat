@@ -76,7 +76,7 @@ object ReceiverRuntime {
                     publish()
                 },
                 isPaired = { id -> st.keyFor(id) != null },
-                executor = CommandExecutor(),
+                executor = CommandExecutor(app),
                 log = { msg -> log(msg) },
                 onSessions = { n -> state.update { it.copy(activeSessions = n) } },
             )
