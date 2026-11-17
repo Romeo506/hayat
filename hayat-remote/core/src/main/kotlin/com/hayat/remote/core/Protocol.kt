@@ -15,6 +15,7 @@ enum class AckStatus { EXECUTED, UNSUPPORTED, FAILED }
 object Commands {
     const val PING = "PING"
     const val CAPS = "CAPS"
+    const val STATE = "STATE"
 
     const val UP = "UP"
     const val DOWN = "DOWN"
@@ -26,11 +27,14 @@ object Commands {
     const val MENU = "MENU"
     const val RECENTS = "RECENTS"
     const val ENTER = "ENTER"
+    const val POWER = "POWER"
 
     const val VOL_UP = "VOL_UP"
     const val VOL_DOWN = "VOL_DOWN"
     const val MUTE = "MUTE"
 
+    const val PLAY = "PLAY"
+    const val PAUSE = "PAUSE"
     const val PLAY_PAUSE = "PLAY_PAUSE"
     const val STOP = "STOP"
     const val NEXT = "NEXT"
@@ -40,6 +44,7 @@ object Commands {
 
     const val APPS = "APPS"
     const val LAUNCH = "LAUNCH"
+    const val SEARCH = "SEARCH"
     const val TEXT = "TEXT"
 
     const val MOUSE_MODE = "MOUSE_MODE"
