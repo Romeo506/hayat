@@ -4,10 +4,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,10 +28,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,10 +78,13 @@ object QrUtil {
 @Composable
 fun ReceiverScreen() {
     val s by ReceiverRuntime.state.collectAsState()
+    val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var a11y by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
+            a11y = HayatAccessibilityService.instance != null
             delay(1000)
         }
     }
@@ -91,7 +98,7 @@ fun ReceiverScreen() {
     ) {
         item {
             Text("HAYAT REMOTE Receiver", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-            Text("Phase 1: secure pairing and transport", style = MaterialTheme.typography.bodySmall)
+            Text("Control this TV box from your phone", style = MaterialTheme.typography.bodySmall)
         }
 
         item {
@@ -101,8 +108,33 @@ fun ReceiverScreen() {
                     if (s.running) "Listening on ${s.ip ?: "no Wi-Fi address"}:${s.port}" else "Not running",
                     color = if (s.running) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                 )
-                Text("Connected controllers: ${s.activeSessions}", style = MaterialTheme.typography.bodySmall)
+                Text("Connected phones: ${s.activeSessions}", style = MaterialTheme.typography.bodySmall)
                 s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Remote control permission", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (a11y) "Accessibility service: ON. Back, Home, D-pad, touchpad and typing are available." else "Accessibility service: OFF. Needed for Back, Home, D-pad, touchpad and typing. Volume, media and app launching work without it.",
+                    color = if (a11y) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                if (!a11y) {
+                    Text("Turn on HAYAT Receiver in the list that opens.", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            try {
+                                ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (e: Exception) {
+                                // No accessibility settings screen on this firmware; open Settings manually.
+                            }
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Open Accessibility settings") }
+                }
             }
         }
 
@@ -112,7 +144,7 @@ fun ReceiverScreen() {
                 if (live && qr != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(top = 8.dp)) {
                         Image(bitmap = qr, contentDescription = "Pairing QR code", modifier = Modifier.size(260.dp))
-                        androidx.compose.foundation.layout.Column {
+                        Column {
                             Text("PIN", style = MaterialTheme.typography.labelLarge)
                             Text(
                                 s.pin ?: "",
