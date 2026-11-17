@@ -3,11 +3,9 @@ package com.hayat.remote.receiver
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import android.os.Build
 import com.hayat.remote.core.Ack
 import com.hayat.remote.core.AckStatus
 import com.hayat.remote.core.CommandMsg
-import com.hayat.remote.core.Commands
 import com.hayat.remote.core.Protocol
 import com.hayat.remote.core.crypto.Crypto
 import com.hayat.remote.core.net.Handshake
@@ -67,29 +65,6 @@ class ReceiverStore(context: Context) {
         }
         store.putString("controllers", arr.toString())
     }
-}
-
-/**
- * Phase 1 executes only PING and CAPS. Everything else is answered UNSUPPORTED with a reason;
- * a command is never reported as executed unless it really was.
- */
-class CommandExecutor {
-    fun execute(c: CommandMsg): Ack = when (c.cmd) {
-        Commands.PING -> Ack(c.id, AckStatus.EXECUTED, "pong")
-        Commands.CAPS -> Ack(c.id, AckStatus.EXECUTED, capabilities())
-        else -> Ack(c.id, AckStatus.UNSUPPORTED, "${c.cmd} is not implemented in Phase 1 (pairing and transport only)")
-    }
-
-    private fun capabilities(): String = JSONObject()
-        .put("sdk", Build.VERSION.SDK_INT)
-        .put("model", Build.MODEL)
-        .put("device", Build.DEVICE)
-        .put("protocol", Protocol.VERSION)
-        .put("accessibilityService", "not implemented yet (Phase 2)")
-        .put("volumeAndMedia", "not implemented yet (Phase 2)")
-        .put("hdmiCec", "not tested")
-        .put("localAdb", "not tested")
-        .toString()
 }
 
 /** Advertises this receiver over mDNS so controllers can find its current address. */
@@ -247,11 +222,13 @@ class RemoteServer(
                 }
                 if (msg.optString("t") != "cmd") continue
                 val cmd = CommandMsg.parse(msg)
+                val quiet = cmd.args.optBoolean("noack", false)
                 val ack = try {
                     executor.execute(cmd)
                 } catch (e: Exception) {
                     Ack(cmd.id, AckStatus.FAILED, e.message ?: "error")
                 }
+                if (quiet) continue
                 log("${cmd.cmd} -> ${ack.status}")
                 ch.sendText(ack.toJson())
             }
