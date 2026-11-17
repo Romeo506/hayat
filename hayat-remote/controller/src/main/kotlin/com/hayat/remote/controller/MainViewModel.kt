@@ -3,6 +3,7 @@ package com.hayat.remote.controller
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hayat.remote.core.Ack
 import com.hayat.remote.core.AckStatus
 import com.hayat.remote.core.Commands
 import com.hayat.remote.core.VoiceAction
@@ -26,6 +27,12 @@ data class Caps(val accessibility: Boolean, val rootShell: String, val volume: S
 
 data class AppEntry(val name: String, val pkg: String)
 
+/** Set by the activity so background polling stops while the app is not on screen. */
+object Foreground {
+    @Volatile
+    var on = false
+}
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = ControllerStore(app)
     private val client = RemoteClient(store)
@@ -44,7 +51,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val caps = MutableStateFlow<Caps?>(null)
     val apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val voiceText = MutableStateFlow<String?>(null)
+    val listening = MutableStateFlow(false)
+    val voiceLang = MutableStateFlow("en-IN")
     val sensitivity = MutableStateFlow(2.5f)
+
+    /** True while a text field has focus on the TV; the UI then opens the phone keyboard. */
+    val editing = MutableStateFlow(false)
+    val remoteText = MutableStateFlow("")
 
     private val accLock = Any()
     private var accX = 0f
@@ -92,6 +105,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         lastScrollAt = now
                         client.sendNoAck(Commands.SCROLL, JSONObject().put("dy", s.toDouble()))
                     }
+                }
+            }
+        }
+        // Ask the TV every 800 ms whether a text field is focused, so the keyboard can open itself.
+        viewModelScope.launch(sender) {
+            while (isActive) {
+                delay(800)
+                if (Foreground.on && connection.value is RemoteClient.State.Connected) {
+                    try {
+                        val ack = client.send(Commands.STATE)
+                        if (ack.status == AckStatus.EXECUTED) {
+                            val o = JSONObject(ack.detail)
+                            val now = o.optBoolean("editing", false)
+                            if (now && !editing.value) remoteText.value = o.optString("text", "")
+                            editing.value = now
+                            val a11y = o.optBoolean("a11y", false)
+                            val old = caps.value
+                            if (old != null && old.accessibility != a11y) caps.value = old.copy(accessibility = a11y)
+                        }
+                    } catch (e: Exception) {
+                        // the connection state flow already reports the failure
+                    }
+                } else if (editing.value) {
+                    editing.value = false
                 }
             }
         }
@@ -179,8 +216,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             caps.value = null
             apps.value = emptyList()
             status.value = null
+            editing.value = false
             addLog("Connected to ${r.name}")
             refreshCapsNow()
+            loadAppsNow()
         } catch (e: Exception) {
             message.value = "Connection failed: ${RemoteClient.describe(e)}"
             addLog("Connection failed: ${RemoteClient.describe(e)}")
@@ -191,6 +230,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(sender) {
             client.disconnect()
             caps.value = null
+            editing.value = false
             addLog("Disconnected")
         }
     }
@@ -206,7 +246,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- sending commands ---------------------------------------------------------------
 
     /** Sends a command and records the receiver's own verdict. Runs on the sender thread. */
-    private fun sendNow(cmd: String, args: JSONObject = JSONObject()): com.hayat.remote.core.Ack? {
+    private fun sendNow(cmd: String, args: JSONObject = JSONObject()): Ack? {
         return try {
             val ack = client.send(cmd, args)
             status.value = if (ack.status == AckStatus.EXECUTED) null else "$cmd: ${ack.detail}"
@@ -258,6 +298,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fire(Commands.LAUNCH, JSONObject().put("pkg", pkg))
     }
 
+    /** Quick-app tile: opens the first installed app whose name contains one of the keys. */
+    fun openQuick(vararg keys: String) {
+        viewModelScope.launch(sender) {
+            if (apps.value.isEmpty()) loadAppsNow()
+            val hit = apps.value.firstOrNull { a -> keys.any { k -> norm(a.name).contains(k) } }
+            if (hit == null) {
+                status.value = "${keys.first()} is not installed on this TV box"
+            } else {
+                sendNow(Commands.LAUNCH, JSONObject().put("pkg", hit.pkg))
+            }
+        }
+    }
+
     // ---- keyboard -----------------------------------------------------------------------
 
     fun type(text: String) {
@@ -291,6 +344,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- voice --------------------------------------------------------------------------
 
+    fun setListening(on: Boolean) {
+        listening.value = on
+    }
+
+    fun setVoiceLang(tag: String) {
+        voiceLang.value = tag
+    }
+
+    fun setVoiceNote(text: String) {
+        voiceText.value = text
+    }
+
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
     private fun findApp(query: String): AppEntry? {
@@ -317,6 +382,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return best
     }
 
+    private fun searchNow(heard: String, query: String, target: String) {
+        val where = if (target == "web") "Google" else "YouTube"
+        voiceText.value = "Heard \"$heard\" -> searching $where for \"$query\""
+        val ack = sendNow(Commands.SEARCH, JSONObject().put("q", query).put("target", target))
+        if (ack != null && ack.status == AckStatus.EXECUTED) {
+            voiceText.value = "Heard \"$heard\" -> $where search opened on the TV. Choose a result there."
+        }
+    }
+
     fun onVoice(candidates: List<String>) {
         viewModelScope.launch(sender) {
             val heard = candidates.firstOrNull()
@@ -338,7 +412,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (apps.value.isEmpty()) loadAppsNow()
                     val hit = findApp(action.query)
                     if (hit == null) {
-                        voiceText.value = "Heard \"$heard\" -> no app called \"${action.query}\" on the TV"
+                        searchNow(heard, action.query, "youtube")
                     } else {
                         voiceText.value = "Heard \"$heard\" -> opening ${hit.name}"
                         sendNow(Commands.LAUNCH, JSONObject().put("pkg", hit.pkg))
@@ -348,9 +422,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     voiceText.value = "Heard \"$heard\" -> typing \"${action.text}\""
                     sendNow(Commands.TEXT, JSONObject().put("text", action.text))
                 }
-                is VoiceAction.Unknown -> {
-                    voiceText.value = "Heard \"$heard\" -> not a command I know. Try: volume up, mute, go home, open YouTube."
-                }
+                is VoiceAction.Search -> searchNow(heard, action.query, action.target)
+                is VoiceAction.Unknown -> searchNow(heard, heard, "youtube")
             }
         }
     }
