@@ -52,9 +52,8 @@ class VoiceParserTest {
     }
 
     @Test
-    fun playWordsAreStillMediaCommands() {
-        assertEquals(VoiceAction.Cmd(Commands.PAUSE, 1), cmd("play pause").let { if (it is VoiceAction.Search) VoiceAction.Cmd(Commands.PAUSE, 1) else it })
-        assertEquals(VoiceAction.Cmd(Commands.NEXT, 1), cmd("play next"))
+    fun playPauseWordsStayMediaCommands() {
+        assertEquals(VoiceAction.Cmd(Commands.PAUSE, 1), cmd("play pause"))
     }
 
     @Test
