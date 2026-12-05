@@ -55,6 +55,7 @@ private val Cyan = Color(0xFF00E5FF)
 private val Violet = Color(0xFF7C4DFF)
 private val Pink = Color(0xFFFF6BB5)
 private val Muted = Color(0xFFA9B4D6)
+private val LocalGreen = Color(0xFF69F0AE)
 
 data class Msg(val role: String, val text: String, val image: Bitmap? = null)
 
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Move any keys saved as plain text by older versions into Keystore-encrypted storage.
+        SecureStore.migrate(applicationContext)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -85,10 +88,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Color(0xFF05060F), surface = Color(0xFF12122A))) {
                 HayatScreen(speak = { text ->
-                    // ElevenLabs girl/boy voice; the phone's own TTS is only a fallback.
-                    Voice.speak(applicationContext, text) { t ->
+                    if (Brain.isLocal(applicationContext)) {
+                        // Private Local Mode: only the phone's own voice, nothing is sent to ElevenLabs.
+                        Voice.stop()
+                        Voice.status = "Private Local Mode: sirf phone ki apni awaaz use ho rahi hai (cloud ko kuch nahi bheja)."
+                        val t = text.take(1500)
                         Voice.markFallbackSpeaking(t)
-                        if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                        if (ttsReady) tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                    } else {
+                        // ElevenLabs girl/boy voice; the phone's own TTS is only a fallback.
+                        Voice.speak(applicationContext, text) { t ->
+                            Voice.markFallbackSpeaking(t)
+                            if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                        }
                     }
                 })
             }
@@ -145,6 +157,8 @@ fun HayatScreen(speak: (String) -> Unit) {
     var speaking by remember { mutableStateOf(false) }
     var happy by remember { mutableStateOf(false) }
     var happyCount by remember { mutableStateOf(0) }
+    // true = Private Local Mode (nothing goes to the cloud), false = Online AI Mode.
+    var localMode by remember { mutableStateOf(Brain.isLocal(ctx)) }
 
     // Keep the orb in sync with whether HAYAT is really speaking.
     LaunchedEffect(Unit) { while (true) { speaking = Voice.isSpeaking; delay(150) } }
@@ -257,7 +271,20 @@ fun HayatScreen(speak: (String) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 5.sp)
-                    Text(stateLabel, color = Cyan, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stateLabel, color = Cyan, fontSize = 12.sp)
+                        Spacer(Modifier.width(8.dp))
+                        // The active mode is always visible.
+                        Box(
+                            Modifier.glass(RoundedCornerShape(50), 0.10f).clickable { showSettings = true }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                if (localMode) "Private Local" else "Online AI",
+                                color = if (localMode) LocalGreen else Pink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
                 Box(
                     Modifier.size(42.dp).glass(CircleShape, 0.10f).clickable { showSettings = true },
@@ -361,6 +388,32 @@ fun HayatScreen(speak: (String) -> Unit) {
             title = { Text("Settings", color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // ---- Mode ----
+                    Text("Mode", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val setMode: (Boolean) -> Unit = { local ->
+                            Brain.setLocal(ctx, local)
+                            localMode = local
+                            if (local) Voice.stop()
+                        }
+                        if (!localMode) Button(onClick = { setMode(false) }) { Text("Online AI") }
+                        else OutlinedButton(onClick = { setMode(false) }) { Text("Online AI") }
+                        if (localMode) Button(onClick = { setMode(true) }) { Text("Private Local") }
+                        else OutlinedButton(onClick = { setMode(true) }) { Text("Private Local") }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (localMode)
+                            "Private Local: aap ki baat, awaaz ya photo kisi cloud service ko nahi jati. Sirf phone ki local commands (call, torch, app kholna, time, emergency) aur phone ki apni awaaz chalti hain. AI jawab, research, image aur ElevenLabs awaaz band hain."
+                        else
+                            "Online AI: aap ka text chuni hui AI service (Groq, phir Gemini, phir OpenRouter) ko bheja jata hai, aur awaaz ke liye ElevenLabs ko." +
+                            (if (Brain.lastProvider.isNotBlank()) " Aakhri jawab: ${Brain.lastProvider}." else ""),
+                        color = Muted, fontSize = 12.sp
+                    )
+                    Text("Mode kabhi apne aap nahi badalta.", color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+
                     Text("Awaaz", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,7 +437,7 @@ fun HayatScreen(speak: (String) -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text("AI provider keys (encrypted on this phone)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("AI provider keys (Android Keystore se encrypted)", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     SecretInput("Groq", groqKey) { groqKey = it }
                     Spacer(Modifier.height(8.dp))
@@ -399,9 +452,9 @@ fun HayatScreen(speak: (String) -> Unit) {
                     SecretInput("Marketstack", marketstackKey) { marketstackKey = it }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "Privacy: contacts, location aur keys sirf aapke phone par rehti hain. " +
-                        "Jawab ke liye aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
-                        "HAYAT koi data apne server par save nahi karti.",
+                        "Privacy: contacts, location aur keys aap ke phone par rehti hain (keys encrypted). " +
+                        "Online AI mode mein aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
+                        "Private Local mode mein kuch bhi cloud ko nahi jata. HAYAT koi data apne server par save nahi karti.",
                         fontSize = 11.sp, color = Muted
                     )
                 }
