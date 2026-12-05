@@ -32,7 +32,10 @@ data class Reply(val text: String, val image: Bitmap? = null)
  * HAYAT brain.
  * 1) handleCommand: instant local phone commands (main thread safe, no network).
  * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
- * Keys come from the in-app settings or from BuildConfig (keys.properties / GitHub secrets).
+ * Secret keys are stored encrypted (SecureStore). Keys may also come from BuildConfig (GitHub secrets).
+ *
+ * Two modes: Online AI (default) and Private Local. In Private Local mode nothing is sent to any cloud
+ * service; only the local phone commands work. The mode never switches by itself.
  */
 object Brain {
 
@@ -41,6 +44,7 @@ object Brain {
     const val K_GEMINI = "gemini"
     const val K_OPENROUTER = "openrouter"
     const val K_EMERGENCY = "emergency_number"
+    const val K_MODE = "ai_mode" // "online" or "local"
 
     // Model names can be changed here if a provider retires one.
     private const val GROQ_MODEL = "llama-3.1-8b-instant"
@@ -52,22 +56,40 @@ object Brain {
         "Reply in short, natural Roman Urdu unless the user writes in another language. " +
         "Be warm and, when it fits, ask how the user is doing."
 
+    private const val LOCAL_MSG =
+        "Private Local Mode on hai, is liye AI, internet aur image wali features band hain aur aap ki baat kisi cloud ko nahi bheji ja rahi. " +
+        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency. " +
+        "Online AI chahiye to Settings mein 'Online AI' chunein."
+
+    /** Name of the AI service that answered last (shown in Settings). */
+    @Volatile var lastProvider: String = ""
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private val apiKeyNames = setOf(K_GROQ, K_GEMINI, K_OPENROUTER, "elevenlabs", "sunnah", "marketstack")
-
+    /** Secrets are read from encrypted storage, everything else from normal preferences. */
     fun get(ctx: Context, name: String): String =
-        if (name in apiKeyNames) KeyVault.read(ctx, name)
+        if (SecureStore.isSecret(name)) SecureStore.get(ctx, name)
         else prefs(ctx).getString(name, "") ?: ""
 
     fun put(ctx: Context, name: String, value: String) {
-        if (name in apiKeyNames) KeyVault.save(ctx, name, value)
-        else prefs(ctx).edit().putString(name, value.trim()).apply()
+        if (SecureStore.isSecret(name)) {
+            // A blank value clears the stored key (the Settings screen pre-fills existing keys).
+            SecureStore.put(ctx, name, value.trim())
+            return
+        }
+        if (value.isNotBlank()) prefs(ctx).edit().putString(name, value.trim()).apply()
     }
 
-    private fun groqKey(ctx: Context) = get(ctx, K_GROQ)
-    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI)
-    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER)
+    // ---------- Mode: Online AI / Private Local ----------
+    fun isLocal(ctx: Context): Boolean = prefs(ctx).getString(K_MODE, "online") == "local"
+
+    fun setLocal(ctx: Context, local: Boolean) {
+        prefs(ctx).edit().putString(K_MODE, if (local) "local" else "online").apply()
+    }
+
+    private fun groqKey(ctx: Context) = get(ctx, K_GROQ).ifBlank { BuildConfig.GROQ_KEY }
+    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI).ifBlank { BuildConfig.GEMINI_KEY }
+    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER).ifBlank { BuildConfig.OPENROUTER_KEY }
 
     fun hasAnyKey(ctx: Context) =
         groqKey(ctx).isNotBlank() || geminiKey(ctx).isNotBlank() || openRouterKey(ctx).isNotBlank()
@@ -254,12 +276,14 @@ object Brain {
 
     // ---------- Network features (call on a background thread) ----------
     fun respond(ctx: Context, history: List<Pair<String, String>>, raw: String): Reply {
+        // Private Local Mode: nothing leaves the phone.
+        if (isLocal(ctx)) return Reply(LOCAL_MSG)
         val t = normalize(raw)
         val l = t.lowercase()
         fun arg() = t.substringAfter(" ").trim()
         return when {
             l.startsWith("hadith ") || l.startsWith("sunnah ") -> Reply(sunnah(ctx, arg()))
-            l.startsWith("price ") || l.startsWith("stock ") -> Reply(stockPrice(arg()))
+            l.startsWith("price ") || l.startsWith("stock ") -> Reply(stockPrice(ctx, arg()))
             l.startsWith("deep research ") -> Reply(research(ctx, t.substringAfter("deep research ").trim()))
             l.startsWith("research ") -> Reply(research(ctx, arg()))
             l.startsWith("image ") || l.startsWith("draw ") || l.startsWith("tasveer ") -> createImage(ctx, arg())
@@ -268,8 +292,8 @@ object Brain {
     }
 
     private fun sunnah(ctx: Context, query: String): String {
-        val key = get(ctx, "sunnah")
-        if (key.isBlank()) return "Sunnah API key set nahi hai (keys.properties mein SUNNAH_KEY)."
+        val key = get(ctx, "sunnah").ifBlank { BuildConfig.SUNNAH_KEY }
+        if (key.isBlank()) return "Sunnah API key set nahi hai (Settings mein 'Sunnah API' mein daal dein)."
         if (query.isBlank()) return "Kya search karna hai? Masalan: hadith namaz ki fazilat"
         return try {
             val res = post("https://sunnah.amanahagent.cloud/api/v1/search", JSONObject().put("q", query),
@@ -284,9 +308,9 @@ object Brain {
         }
     }
 
-    private fun stockPrice(symbolRaw: String): String {
-        val key = get(ctx, "marketstack")
-        if (key.isBlank()) return "Marketstack key set nahi hai (keys.properties mein MARKETSTACK_KEY)."
+    private fun stockPrice(ctx: Context, symbolRaw: String): String {
+        val key = get(ctx, "marketstack").ifBlank { BuildConfig.MARKETSTACK_KEY }
+        if (key.isBlank()) return "Marketstack key set nahi hai (Settings mein 'Marketstack' mein daal dein)."
         val symbol = symbolRaw.trim().uppercase().filter { it.isLetterOrDigit() || it == '.' }
         if (symbol.isEmpty()) return "Symbol batayein, masalan: price AAPL"
         return try {
@@ -309,12 +333,14 @@ object Brain {
     /** Deep research: Gemini with live Google Search grounding (needs a Gemini key). */
     private fun research(ctx: Context, topic: String): String {
         val key = geminiKey(ctx)
-        if (key.isBlank()) return "Deep research ke liye Gemini key chahiye (settings ya keys.properties mein GEMINI_KEY)."
+        if (key.isBlank()) return "Deep research ke liye Gemini key chahiye (Settings mein 'Gemini' mein daal dein)."
         if (topic.isBlank()) return "Topic batayein, masalan: research solar panels price in Pakistan"
         return try {
             val prompt = "Is topic par internet se taza maloomat le kar tafseeli report likho: mukhtasar khulasa, " +
                 "main points, aur akhir mein sources. Roman Urdu mein likho. Sirf wohi likho jo sources se milta hai.\nTopic: $topic"
-            geminiRaw(key, textContents(prompt), grounded = true, timeout = 70000)
+            val r = geminiRaw(key, textContents(prompt), grounded = true, timeout = 70000)
+            lastProvider = "Gemini (research)"
+            r
         } catch (e: Exception) {
             "Research nahi ho saki: ${e.message}"
         }
@@ -332,6 +358,7 @@ object Brain {
             val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 ?: return Reply("Image nahi ban saki, dobara try karein.")
             val saved = saveToGallery(ctx, bmp)
+            lastProvider = "Pollinations (image)"
             Reply(if (saved) "Ye lijiye, gallery mein bhi save ho gayi." else "Ye lijiye.", bmp)
         } catch (e: Exception) {
             Reply("Image nahi ban saki: ${e.message}")
@@ -352,10 +379,11 @@ object Brain {
         } catch (e: Exception) { false }
     }
 
-    /** Camera vision: sends the photo to Gemini (needs a Gemini key). */
+    /** Camera vision: sends the photo to Gemini (needs a Gemini key). Blocked in Private Local Mode. */
     fun vision(ctx: Context, bmp: Bitmap, question: String): String {
+        if (isLocal(ctx)) return LOCAL_MSG
         val key = geminiKey(ctx)
-        if (key.isBlank()) return "Camera se dekhne ke liye Gemini key chahiye (settings ya keys.properties mein GEMINI_KEY)."
+        if (key.isBlank()) return "Camera se dekhne ke liye Gemini key chahiye (Settings mein 'Gemini' mein daal dein)."
         return try {
             val scale = 1024f / maxOf(bmp.width, bmp.height)
             val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
@@ -366,7 +394,9 @@ object Brain {
                 .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
                 .put(JSONObject().put("text", question))
             val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
-            geminiRaw(key, contents, timeout = 45000)
+            val r = geminiRaw(key, contents, timeout = 45000)
+            lastProvider = "Gemini (vision)"
+            r
         } catch (e: Exception) {
             "Photo samajh nahi aayi: ${e.message}"
         }
@@ -374,6 +404,7 @@ object Brain {
 
     // ---------- AI router ----------
     fun askAi(ctx: Context, history: List<Pair<String, String>>): String {
+        if (isLocal(ctx)) return LOCAL_MSG
         val groq = groqKey(ctx)
         val gemini = geminiKey(ctx)
         val orKey = openRouterKey(ctx)
@@ -384,16 +415,25 @@ object Brain {
         val failed = mutableListOf<String>()
 
         if (groq.isNotBlank()) {
-            try { return openAiStyle("https://api.groq.com/openai/v1/chat/completions", groq, GROQ_MODEL, msgs) }
-            catch (e: Exception) { failed.add("Groq: ${e.message}") }
+            try {
+                val r = openAiStyle("https://api.groq.com/openai/v1/chat/completions", groq, GROQ_MODEL, msgs)
+                lastProvider = "Groq"
+                return r
+            } catch (e: Exception) { failed.add("Groq: ${e.message}") }
         }
         if (gemini.isNotBlank()) {
-            try { return geminiRaw(gemini, chatContents(msgs)) }
-            catch (e: Exception) { failed.add("Gemini: ${e.message}") }
+            try {
+                val r = geminiRaw(gemini, chatContents(msgs))
+                lastProvider = "Gemini"
+                return r
+            } catch (e: Exception) { failed.add("Gemini: ${e.message}") }
         }
         if (orKey.isNotBlank()) {
-            try { return openAiStyle("https://openrouter.ai/api/v1/chat/completions", orKey, OPENROUTER_MODEL, msgs) }
-            catch (e: Exception) { failed.add("OpenRouter: ${e.message}") }
+            try {
+                val r = openAiStyle("https://openrouter.ai/api/v1/chat/completions", orKey, OPENROUTER_MODEL, msgs)
+                lastProvider = "OpenRouter"
+                return r
+            } catch (e: Exception) { failed.add("OpenRouter: ${e.message}") }
         }
         return "AI se jawab nahi aaya (${failed.joinToString("; ")}). Key ya internet check karein."
     }
