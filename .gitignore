@@ -1,0 +1,13 @@
+# Never commit secrets
+keys.properties
+**/keys.properties
+keys/
+*.env
+local.properties
+*.jks
+*.keystore
+
+# Build output
+build/
+.gradle/
+.idea/

@@ -27,6 +27,9 @@ jobs:
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
+          MARKETSTACK_KEY: ${{ secrets.MARKETSTACK_KEY }}
+          ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
+          SUNNAH_KEY: ${{ secrets.SUNNAH_KEY }}
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
