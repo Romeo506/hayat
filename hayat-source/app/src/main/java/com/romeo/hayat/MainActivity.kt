@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,27 @@ class MainActivity : ComponentActivity() {
         Voice.stop()
         tts?.shutdown()
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun SecretInput(label: String, value: String, onValueChange: (String) -> Unit) {
+    Column {
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            placeholder = { Text("API key") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Violet,
+                unfocusedBorderColor = Muted.copy(alpha = 0.45f)
+            )
+        )
     }
 }
 
@@ -324,6 +346,12 @@ fun HayatScreen(speak: (String) -> Unit) {
 
     if (showSettings) {
         var emergency by remember { mutableStateOf(Brain.get(ctx, Brain.K_EMERGENCY)) }
+        var groqKey by remember { mutableStateOf(Brain.get(ctx, Brain.K_GROQ)) }
+        var geminiKey by remember { mutableStateOf(Brain.get(ctx, Brain.K_GEMINI)) }
+        var openRouterKey by remember { mutableStateOf(Brain.get(ctx, Brain.K_OPENROUTER)) }
+        var elevenLabsKey by remember { mutableStateOf(Brain.get(ctx, "elevenlabs")) }
+        var sunnahKey by remember { mutableStateOf(Brain.get(ctx, "sunnah")) }
+        var marketstackKey by remember { mutableStateOf(Brain.get(ctx, "marketstack")) }
         var voice by remember { mutableStateOf(Voice.gender(ctx)) }
         var voiceStatus by remember { mutableStateOf(Voice.status) }
         LaunchedEffect(Unit) { while (true) { voiceStatus = Voice.status; delay(300) } }
@@ -356,6 +384,20 @@ fun HayatScreen(speak: (String) -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                     )
                     Spacer(Modifier.height(16.dp))
+                    Text("AI provider keys (encrypted on this phone)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("Groq", groqKey) { groqKey = it }
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("Gemini", geminiKey) { geminiKey = it }
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("OpenRouter", openRouterKey) { openRouterKey = it }
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("ElevenLabs voice", elevenLabsKey) { elevenLabsKey = it }
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("Sunnah API", sunnahKey) { sunnahKey = it }
+                    Spacer(Modifier.height(8.dp))
+                    SecretInput("Marketstack", marketstackKey) { marketstackKey = it }
+                    Spacer(Modifier.height(16.dp))
                     Text(
                         "Privacy: contacts, location aur keys sirf aapke phone par rehti hain. " +
                         "Jawab ke liye aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
@@ -367,6 +409,12 @@ fun HayatScreen(speak: (String) -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     Brain.put(ctx, Brain.K_EMERGENCY, emergency)
+                    Brain.put(ctx, Brain.K_GROQ, groqKey)
+                    Brain.put(ctx, Brain.K_GEMINI, geminiKey)
+                    Brain.put(ctx, Brain.K_OPENROUTER, openRouterKey)
+                    Brain.put(ctx, "elevenlabs", elevenLabsKey)
+                    Brain.put(ctx, "sunnah", sunnahKey)
+                    Brain.put(ctx, "marketstack", marketstackKey)
                     showSettings = false
                 }) { Text("Save") }
             },
