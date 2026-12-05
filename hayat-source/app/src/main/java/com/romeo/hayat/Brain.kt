@@ -54,15 +54,20 @@ object Brain {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun get(ctx: Context, name: String): String = prefs(ctx).getString(name, "") ?: ""
+    private val apiKeyNames = setOf(K_GROQ, K_GEMINI, K_OPENROUTER, "elevenlabs", "sunnah", "marketstack")
+
+    fun get(ctx: Context, name: String): String =
+        if (name in apiKeyNames) KeyVault.read(ctx, name)
+        else prefs(ctx).getString(name, "") ?: ""
 
     fun put(ctx: Context, name: String, value: String) {
-        if (value.isNotBlank()) prefs(ctx).edit().putString(name, value.trim()).apply()
+        if (name in apiKeyNames) KeyVault.save(ctx, name, value)
+        else prefs(ctx).edit().putString(name, value.trim()).apply()
     }
 
-    private fun groqKey(ctx: Context) = get(ctx, K_GROQ).ifBlank { BuildConfig.GROQ_KEY }
-    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI).ifBlank { BuildConfig.GEMINI_KEY }
-    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER).ifBlank { BuildConfig.OPENROUTER_KEY }
+    private fun groqKey(ctx: Context) = get(ctx, K_GROQ)
+    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI)
+    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER)
 
     fun hasAnyKey(ctx: Context) =
         groqKey(ctx).isNotBlank() || geminiKey(ctx).isNotBlank() || openRouterKey(ctx).isNotBlank()
@@ -263,7 +268,7 @@ object Brain {
     }
 
     private fun sunnah(ctx: Context, query: String): String {
-        val key = BuildConfig.SUNNAH_KEY
+        val key = get(ctx, "sunnah")
         if (key.isBlank()) return "Sunnah API key set nahi hai (keys.properties mein SUNNAH_KEY)."
         if (query.isBlank()) return "Kya search karna hai? Masalan: hadith namaz ki fazilat"
         return try {
@@ -280,7 +285,7 @@ object Brain {
     }
 
     private fun stockPrice(symbolRaw: String): String {
-        val key = BuildConfig.MARKETSTACK_KEY
+        val key = get(ctx, "marketstack")
         if (key.isBlank()) return "Marketstack key set nahi hai (keys.properties mein MARKETSTACK_KEY)."
         val symbol = symbolRaw.trim().uppercase().filter { it.isLetterOrDigit() || it == '.' }
         if (symbol.isEmpty()) return "Symbol batayein, masalan: price AAPL"
