@@ -45,7 +45,7 @@ object Voice {
     fun gender(ctx: Context): String = Brain.get(ctx, K_GENDER).ifBlank { "female" }
     fun setGender(ctx: Context, g: String) = Brain.put(ctx, K_GENDER, g)
 
-    private fun key(ctx: Context): String = Brain.get(ctx, "elevenlabs").ifBlank { BuildConfig.ELEVENLABS_KEY }
+    private fun key(ctx: Context): String = Brain.get(ctx, "elevenlabs")
 
     fun stop() {
         synchronized(lock) {
