@@ -1,38 +1,31 @@
-name: Build HAYAT APK
+name: Build HAYAT APK (old zip project, manual only)
 
+# This builds the OLD app from HAYAT-project.zip. It no longer runs on every push, so it can no longer
+# be confused with the new app. Start it by hand only if you really want the old app.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - name: Unpack project
+        run: unzip -o HAYAT-project.zip
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
-      - name: Build HAYAT from current source
-        working-directory: hayat-source
-        run: gradle --no-daemon clean assembleDebug
+      - run: gradle assembleDebug --no-daemon
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: HAYAT-debug-apk
-          path: hayat-source/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: HAYAT-OLD-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

@@ -40,7 +40,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HAYAT-debug-apk
+          name: HAYAT-NEW-APK
           path: hayat-source/app/build/outputs/apk/debug/*.apk
 
       - name: Upload test report
@@ -50,45 +50,3 @@ jobs:
           name: HAYAT-test-report
           path: hayat-source/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
-
-      # Publishes a short summary of the build (status, errors, last lines) to the ci-logs branch,
-      # so a failed build can be diagnosed without copying logs by hand. Secrets are redacted.
-      - name: Publish build summary to ci-logs branch
-        if: always()
-        env:
-          GROQ_KEY: ${{ secrets.GROQ_KEY }}
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
-          MARKETSTACK_KEY: ${{ secrets.MARKETSTACK_KEY }}
-          ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
-          SUNNAH_KEY: ${{ secrets.SUNNAH_KEY }}
-        run: |
-          mkdir -p /tmp/ci
-          cd /tmp/ci
-          {
-            echo "status: ${{ steps.build.outcome }}"
-            echo "commit: ${{ github.sha }}"
-            echo "---- errors and failures ----"
-            grep -E "^e: |error:|FAILED|What went wrong|Execution failed|Unresolved|tests completed|BUILD " "$GITHUB_WORKSPACE/build.log" | head -80 || true
-            echo "---- last 60 lines ----"
-            tail -60 "$GITHUB_WORKSPACE/build.log" || true
-          } > last-build.txt
-          for v in "$GROQ_KEY" "$GEMINI_KEY" "$OPENROUTER_KEY" "$MARKETSTACK_KEY" "$ELEVENLABS_KEY" "$SUNNAH_KEY"; do
-            if [ -n "$v" ]; then
-              python3 - "$v" <<'PY'
-import sys
-v = sys.argv[1]
-p = 'last-build.txt'
-s = open(p, encoding='utf-8', errors='replace').read()
-open(p, 'w', encoding='utf-8').write(s.replace(v, '***'))
-PY
-            fi
-          done
-          git init -q
-          git config user.name ci
-          git config user.email ci@users.noreply.github.com
-          git checkout -q -b ci-logs
-          git add last-build.txt
-          git commit -q -m "build summary ${{ github.sha }}"
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git push -q -f origin ci-logs

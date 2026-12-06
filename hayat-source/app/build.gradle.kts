@@ -15,8 +15,8 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "3.8"
+        versionCode = 9
+        versionName = "3.9"
 
         buildConfigField("String", "GROQ_KEY", envKey("GROQ_KEY"))
         buildConfigField("String", "GEMINI_KEY", envKey("GEMINI_KEY"))
