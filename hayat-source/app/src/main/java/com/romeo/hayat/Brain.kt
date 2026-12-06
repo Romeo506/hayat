@@ -30,14 +30,14 @@ data class Reply(val text: String, val image: Bitmap? = null)
 
 /**
  * HAYAT brain.
- * 1) handleCommand: instant local phone commands, memory and earnings commands (no network).
- * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
+ * 1) handleCommand: instant local commands (phone, memory, earnings, reminders, notifications) - no network.
+ * 2) respond: network features (agent planning, hadith, stock price, deep research, image creation) and the AI router.
  * API keys are stored encrypted by [KeyVault] (Android Keystore); built-in keys come from GitHub secrets.
  *
  * Two modes: Online AI (default) and Private Local. In Private Local mode nothing is sent to any cloud
  * service; only local commands work. The mode never switches by itself.
  *
- * Risky actions (a direct phone call) ask for confirmation first: the user must answer "haan" or "nahi".
+ * Risky actions (a direct phone call, running an agent plan) ask for confirmation first: "haan" or "nahi".
  */
 object Brain {
 
@@ -60,7 +60,7 @@ object Brain {
 
     private const val LOCAL_MSG =
         "Private Local Mode on hai, is liye AI, internet aur image wali features band hain aur aap ki baat kisi cloud ko nahi bheji ja rahi. " +
-        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency, yaad rakhna, kamai tracker. " +
+        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency, yaad rakhna, kamai tracker, reminders. " +
         "Online AI chahiye to Settings mein 'Online AI' chunein."
 
     /** Name of the AI service that answered last (shown in Settings). */
@@ -71,6 +71,11 @@ object Brain {
 
     /** An action waiting for the user's "haan" / "nahi". */
     @Volatile private var pending: (() -> String)? = null
+
+    /** Used by the agent: the next "haan" runs [action], "nahi" cancels it. */
+    fun setPending(action: () -> String) {
+        pending = action
+    }
 
     private fun sp(): String = SYSTEM_PROMPT + memoryNote
 
@@ -385,6 +390,7 @@ object Brain {
         val l = t.lowercase()
         fun arg() = t.substringAfter(" ").trim()
         return when {
+            l.startsWith("agent ") -> Reply(Agent.plan(ctx, arg()))
             l.startsWith("hadith ") || l.startsWith("sunnah ") -> Reply(sunnah(ctx, arg()))
             l.startsWith("price ") || l.startsWith("stock ") -> Reply(stockPrice(ctx, arg()))
             l.startsWith("deep research ") -> Reply(research(ctx, t.substringAfter("deep research ").trim()))

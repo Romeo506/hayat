@@ -2,8 +2,11 @@ package com.romeo.hayat
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import java.util.Calendar
 
 data class EarningItem(val id: Long, val amount: Double, val note: String, val paid: Boolean)
@@ -80,7 +83,7 @@ object Earnings {
     }
 }
 
-/** Extra local commands: earnings tracker, reminders and help. They never use the network. */
+/** Extra local commands: earnings, reminders, notifications, agent history and help. They never use the network. */
 object Extras {
 
     /** "5000" or "5,000" or "12.5" -> number; anything else -> null. */
@@ -99,11 +102,41 @@ object Extras {
         "- yaad rakho ... | yaadein | bhool jao 3 | yaad badlo 3 text\n" +
         "- reminder 10 minute chai | reminder 2 ghante namaz | reminders | reminder cancel 3\n" +
         "- kamai add 5000 Ali website | baqaya 3000 Sara logo | kamai list | kamai total | kamai paid 2 | kamai delete 2\n" +
+        "- notifications settings | notifications | notifications clear\n" +
+        "- agent <maqsad> (plan banati hai, aap ki haan par chalati hai) | agent history\n" +
         "- hadith ..., price AAPL, research ..., image ... (Online AI mode)"
 
     fun handle(ctx: Context, t: String, l: String): String? {
         try {
             if (l == "help" || l == "commands") return HELP
+
+            // ---- Agent history ----
+            if (l == "agent") {
+                return "Aise likhein: agent 30 minute ka reminder chai ka lagao aur kamai total batao. Pichle kaam dekhne ke liye: agent history"
+            }
+            if (l == "agent history") {
+                val runs = AgentHistory.recent(ctx, 5)
+                if (runs.isEmpty()) return "Abhi tak koi agent kaam nahi chala."
+                return "Pichle agent kaam:\n\n" + runs.joinToString("\n\n") { "#${it.first} ${it.second}\n${it.third}" }
+            }
+
+            // ---- Notifications (memory only) ----
+            if (l == "notifications settings") {
+                ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "Settings khol di hain, wahan HAYAT ke samne switch on karein."
+            }
+            if (l == "notifications clear") {
+                NotificationLog.clear()
+                return "Notifications ki list saaf kar di."
+            }
+            if (l == "notifications" || l == "notification") {
+                val enabled = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+                if (!enabled) return "Notification access band hai. Likhein: notifications settings, phir wahan HAYAT ko on karein."
+                val items = NotificationLog.recent(10)
+                if (items.isEmpty()) return "Abhi koi nayi notification nahi aayi (HAYAT sirf access on hone ke baad ki notifications dekhti hai)."
+                return "Aakhri notifications:\n" + items.joinToString("\n") { "- $it" } +
+                    "\n\nYe sirf phone ki memory mein hain, kahin save ya cloud ko nahi jatin. Saaf karne ke liye: notifications clear"
+            }
 
             // ---- Reminders ----
             if (l == "reminders") {
