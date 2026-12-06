@@ -69,7 +69,7 @@ object KeyVault {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, iv))
             String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // If the Android Keystore key was invalidated, fail closed instead of returning corrupt data.
             context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(name).apply()
             ""

@@ -32,7 +32,8 @@ data class Reply(val text: String, val image: Bitmap? = null)
  * HAYAT brain.
  * 1) handleCommand: instant local phone commands (main thread safe, no network).
  * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
- * Secret keys are stored encrypted (SecureStore). Keys may also come from BuildConfig (GitHub secrets).
+ * API keys are typed once in Settings and stored encrypted by [KeyVault] (Android Keystore).
+ * They are NOT compiled into the APK.
  *
  * Two modes: Online AI (default) and Private Local. In Private Local mode nothing is sent to any cloud
  * service; only the local phone commands work. The mode never switches by itself.
@@ -66,18 +67,36 @@ object Brain {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Secrets are read from encrypted storage, everything else from normal preferences. */
+    /** Names whose values are secrets: stored encrypted in KeyVault, never as plain text. */
+    private val apiKeyNames = setOf(K_GROQ, K_GEMINI, K_OPENROUTER, "elevenlabs", "sunnah", "marketstack")
+
     fun get(ctx: Context, name: String): String =
-        if (SecureStore.isSecret(name)) SecureStore.get(ctx, name)
+        if (name in apiKeyNames) KeyVault.read(ctx, name)
         else prefs(ctx).getString(name, "") ?: ""
 
     fun put(ctx: Context, name: String, value: String) {
-        if (SecureStore.isSecret(name)) {
-            // A blank value clears the stored key (the Settings screen pre-fills existing keys).
-            SecureStore.put(ctx, name, value.trim())
-            return
+        if (name in apiKeyNames) {
+            try { KeyVault.save(ctx, name, value) } catch (e: Exception) { /* keystore unavailable: key not saved */ }
+        } else {
+            prefs(ctx).edit().putString(name, value.trim()).apply()
         }
-        if (value.isNotBlank()) prefs(ctx).edit().putString(name, value.trim()).apply()
+    }
+
+    /** One-time move of keys saved as plain text by older versions into the encrypted KeyVault. */
+    fun migrateLegacyKeys(ctx: Context) {
+        val p = prefs(ctx)
+        val editor = p.edit()
+        var changed = false
+        for (n in apiKeyNames) {
+            val old = p.getString(n, "") ?: ""
+            if (old.isBlank()) continue
+            try {
+                if (KeyVault.read(ctx, n).isBlank()) KeyVault.save(ctx, n, old)
+                editor.remove(n)
+                changed = true
+            } catch (e: Exception) { /* keep the old value if encryption failed */ }
+        }
+        if (changed) editor.apply()
     }
 
     // ---------- Mode: Online AI / Private Local ----------
@@ -87,9 +106,9 @@ object Brain {
         prefs(ctx).edit().putString(K_MODE, if (local) "local" else "online").apply()
     }
 
-    private fun groqKey(ctx: Context) = get(ctx, K_GROQ).ifBlank { BuildConfig.GROQ_KEY }
-    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI).ifBlank { BuildConfig.GEMINI_KEY }
-    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER).ifBlank { BuildConfig.OPENROUTER_KEY }
+    private fun groqKey(ctx: Context) = get(ctx, K_GROQ)
+    private fun geminiKey(ctx: Context) = get(ctx, K_GEMINI)
+    private fun openRouterKey(ctx: Context) = get(ctx, K_OPENROUTER)
 
     fun hasAnyKey(ctx: Context) =
         groqKey(ctx).isNotBlank() || geminiKey(ctx).isNotBlank() || openRouterKey(ctx).isNotBlank()
@@ -292,7 +311,7 @@ object Brain {
     }
 
     private fun sunnah(ctx: Context, query: String): String {
-        val key = get(ctx, "sunnah").ifBlank { BuildConfig.SUNNAH_KEY }
+        val key = get(ctx, "sunnah")
         if (key.isBlank()) return "Sunnah API key set nahi hai (Settings mein 'Sunnah API' mein daal dein)."
         if (query.isBlank()) return "Kya search karna hai? Masalan: hadith namaz ki fazilat"
         return try {
@@ -309,7 +328,7 @@ object Brain {
     }
 
     private fun stockPrice(ctx: Context, symbolRaw: String): String {
-        val key = get(ctx, "marketstack").ifBlank { BuildConfig.MARKETSTACK_KEY }
+        val key = get(ctx, "marketstack")
         if (key.isBlank()) return "Marketstack key set nahi hai (Settings mein 'Marketstack' mein daal dein)."
         val symbol = symbolRaw.trim().uppercase().filter { it.isLetterOrDigit() || it == '.' }
         if (symbol.isEmpty()) return "Symbol batayein, masalan: price AAPL"
