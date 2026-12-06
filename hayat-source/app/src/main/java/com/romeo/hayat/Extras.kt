@@ -80,7 +80,7 @@ object Earnings {
     }
 }
 
-/** Extra local commands: earnings tracker and help. They never use the network. */
+/** Extra local commands: earnings tracker, reminders and help. They never use the network. */
 object Extras {
 
     /** "5000" or "5,000" or "12.5" -> number; anything else -> null. */
@@ -97,6 +97,7 @@ object Extras {
         "- open camera / youtube naat\n" +
         "- emergency (aap ke number par SMS + location)\n" +
         "- yaad rakho ... | yaadein | bhool jao 3 | yaad badlo 3 text\n" +
+        "- reminder 10 minute chai | reminder 2 ghante namaz | reminders | reminder cancel 3\n" +
         "- kamai add 5000 Ali website | baqaya 3000 Sara logo | kamai list | kamai total | kamai paid 2 | kamai delete 2\n" +
         "- hadith ..., price AAPL, research ..., image ... (Online AI mode)"
 
@@ -104,6 +105,29 @@ object Extras {
         try {
             if (l == "help" || l == "commands") return HELP
 
+            // ---- Reminders ----
+            if (l == "reminders") {
+                val items = Reminders.pending(ctx)
+                if (items.isEmpty()) return "Koi reminder baaki nahi. Likhein: reminder 10 minute chai"
+                return "Baaki reminders:\n" + items.joinToString("\n") {
+                    "#${it.id} ${Reminders.timeLabel(it.at)} - ${it.text}"
+                } + "\n\nRadd karne ke liye: reminder cancel 3"
+            }
+            if (l.startsWith("reminder cancel ")) {
+                val id = t.substringAfterLast(" ").removePrefix("#").toLongOrNull()
+                    ?: return "Number batayein, masalan: reminder cancel 3"
+                return if (Reminders.cancel(ctx, id)) "Reminder #$id radd kar diya." else "Reminder #$id nahi mila."
+            }
+            if (l.startsWith("reminder ") || l.startsWith("yaad dilao ")) {
+                val rest = (if (l.startsWith("yaad dilao ")) t.substring(11) else t.substring(9)).trim()
+                val parsed = Reminders.parseDelay(rest)
+                    ?: return "Aise likhein: reminder 10 minute chai peeni hai (ya: reminder 2 ghante namaz)"
+                val at = System.currentTimeMillis() + parsed.first
+                val id = Reminders.add(ctx, at, parsed.second)
+                return "Theek hai, ${Reminders.timeLabel(at)} par yaad dilaungi: ${parsed.second} (#$id)"
+            }
+
+            // ---- Earnings ----
             if (l.startsWith("kamai add ") || l.startsWith("baqaya ")) {
                 val paid = l.startsWith("kamai add ")
                 val rest = (if (paid) t.substring(10) else t.substring(7)).trim()
@@ -142,7 +166,7 @@ object Extras {
                 return if (Earnings.delete(ctx, id)) "#$id mita di." else "#$id nahi mili."
             }
         } catch (e: Exception) {
-            return "Kamai tracker mein masla: ${e.message}"
+            return "Command mein masla: ${e.message}"
         }
         return null
     }
