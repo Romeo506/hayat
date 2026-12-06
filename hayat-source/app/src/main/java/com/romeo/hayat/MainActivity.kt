@@ -7,10 +7,13 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,6 +61,10 @@ private val Violet = Color(0xFF7C4DFF)
 private val Pink = Color(0xFFFF6BB5)
 private val Muted = Color(0xFFA9B4D6)
 private val LocalGreen = Color(0xFF69F0AE)
+
+private const val K_APP_LOCK = "app_lock"
+private const val LOCK_GRACE_MS = 30_000L
+private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
 data class Msg(val role: String, val text: String, val image: Bitmap? = null)
 
@@ -70,13 +79,17 @@ private val checkIns = listOf(
 private fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), alpha: Float = 0.07f): Modifier =
     this.clip(shape).background(Color.White.copy(alpha = alpha)).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
+    // App lock: when on, the app asks for fingerprint / phone PIN on start and after 30 s in the background.
+    private var unlocked by mutableStateOf(true)
+    private var lastStop = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Move any keys saved as plain text by older versions into Keystore-encrypted storage.
+        // Move any keys saved as plain text by older versions into encrypted storage.
         SecureStore.migrate(applicationContext)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -87,30 +100,88 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Color(0xFF05060F), surface = Color(0xFF12122A))) {
-                HayatScreen(speak = { text ->
-                    if (Brain.isLocal(applicationContext)) {
-                        // Private Local Mode: only the phone's own voice, nothing is sent to ElevenLabs.
-                        Voice.stop()
-                        Voice.status = "Private Local Mode: sirf phone ki apni awaaz use ho rahi hai (cloud ko kuch nahi bheja)."
-                        val t = text.take(1500)
-                        Voice.markFallbackSpeaking(t)
-                        if (ttsReady) tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "hayat")
-                    } else {
-                        // ElevenLabs girl/boy voice; the phone's own TTS is only a fallback.
-                        Voice.speak(applicationContext, text) { t ->
+                if (unlocked) {
+                    HayatScreen(speak = { text ->
+                        if (Brain.isLocal(applicationContext)) {
+                            // Private Local Mode: only the phone's own voice, nothing is sent to ElevenLabs.
+                            Voice.stop()
+                            Voice.status = "Private Local Mode: sirf phone ki apni awaaz use ho rahi hai (cloud ko kuch nahi bheja)."
+                            val t = text.take(1500)
                             Voice.markFallbackSpeaking(t)
-                            if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                            if (ttsReady) tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                        } else {
+                            // ElevenLabs girl/boy voice; the phone's own TTS is only a fallback.
+                            Voice.speak(applicationContext, text) { t ->
+                                Voice.markFallbackSpeaking(t)
+                                if (ttsReady) tts?.speak(t.take(1500), TextToSpeech.QUEUE_FLUSH, null, "hayat")
+                            }
                         }
-                    }
-                })
+                    })
+                } else {
+                    LockScreen(onUnlock = { authenticate() })
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (Brain.get(applicationContext, K_APP_LOCK) == "1") {
+            if (lastStop == 0L || System.currentTimeMillis() - lastStop > LOCK_GRACE_MS) unlocked = false
+            if (!unlocked) authenticate()
+        } else {
+            unlocked = true
+        }
+    }
+
+    override fun onStop() {
+        lastStop = System.currentTimeMillis()
+        super.onStop()
+    }
+
+    private fun authenticate() {
+        val can = BiometricManager.from(this).canAuthenticate(AUTHENTICATORS)
+        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+            // The phone has no screen lock / fingerprint set up, so there is nothing to check against.
+            unlocked = true
+            return
+        }
+        val prompt = BiometricPrompt(
+            this, ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlocked = true
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    // Stay locked; the Unlock button asks again.
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("HAYAT unlock")
+            .setSubtitle("Fingerprint ya phone ka PIN / pattern")
+            .setAllowedAuthenticators(AUTHENTICATORS)
+            .build()
+        prompt.authenticate(info)
     }
 
     override fun onDestroy() {
         Voice.stop()
         tts?.shutdown()
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF05060F)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp, letterSpacing = 6.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Locked hai. Fingerprint ya phone PIN se kholein.", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onUnlock) { Text("Unlock") }
+        }
     }
 }
 
@@ -147,7 +218,7 @@ fun HayatScreen(speak: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val messages = remember { mutableStateListOf(Msg("assistant", "Salam! Main HAYAT hoon. Boliye ya likhiye, main madad ke liye hazir hoon.")) }
+    val messages = remember { mutableStateListOf(Msg("assistant", "Salam! Main HAYAT hoon. Boliye ya likhiye, main madad ke liye hazir hoon. 'help' likhein to saari commands dikhaungi.")) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -244,7 +315,8 @@ fun HayatScreen(speak: (String) -> Unit) {
     LaunchedEffect(Unit) {
         permLauncher.launch(arrayOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
-            Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION
+            Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS
         ))
     }
     LaunchedEffect(messages.size) { listState.animateScrollToItem(messages.lastIndex) }
@@ -306,6 +378,8 @@ fun HayatScreen(speak: (String) -> Unit) {
                 QuickChip("Image") { input = "image " }
                 QuickChip("Hadith") { input = "hadith " }
                 QuickChip("Stock") { input = "price " }
+                QuickChip("Kamai") { input = "kamai total" }
+                QuickChip("Reminder") { input = "reminder 10 minute " }
             }
 
             // Chat
@@ -381,6 +455,8 @@ fun HayatScreen(speak: (String) -> Unit) {
         var marketstackKey by remember { mutableStateOf(Brain.get(ctx, "marketstack")) }
         var voice by remember { mutableStateOf(Voice.gender(ctx)) }
         var voiceStatus by remember { mutableStateOf(Voice.status) }
+        var lockOn by remember { mutableStateOf(Brain.get(ctx, K_APP_LOCK) == "1") }
+        var lockNote by remember { mutableStateOf("") }
         LaunchedEffect(Unit) { while (true) { voiceStatus = Voice.status; delay(300) } }
         AlertDialog(
             onDismissRequest = { showSettings = false },
@@ -405,13 +481,46 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (localMode)
-                            "Private Local: aap ki baat, awaaz ya photo kisi cloud service ko nahi jati. Sirf phone ki local commands (call, torch, app kholna, time, emergency) aur phone ki apni awaaz chalti hain. AI jawab, research, image aur ElevenLabs awaaz band hain."
+                            "Private Local: aap ki baat, awaaz ya photo kisi cloud service ko nahi jati. Sirf phone ki local commands (call, torch, app kholna, time, emergency, yaadein, kamai, reminders) aur phone ki apni awaaz chalti hain. AI jawab, research, image aur ElevenLabs awaaz band hain."
                         else
                             "Online AI: aap ka text chuni hui AI service (Groq, phir Gemini, phir OpenRouter) ko bheja jata hai, aur awaaz ke liye ElevenLabs ko." +
                             (if (Brain.lastProvider.isNotBlank()) " Aakhri jawab: ${Brain.lastProvider}." else ""),
                         color = Muted, fontSize = 12.sp
                     )
                     Text("Mode kabhi apne aap nahi badalta.", color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+
+                    // ---- App lock ----
+                    Text("App Lock", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val setLock: (Boolean) -> Unit = { want ->
+                            if (want) {
+                                val can = BiometricManager.from(ctx).canAuthenticate(AUTHENTICATORS)
+                                if (can == BiometricManager.BIOMETRIC_SUCCESS) {
+                                    Brain.put(ctx, K_APP_LOCK, "1")
+                                    lockOn = true
+                                    lockNote = ""
+                                } else {
+                                    lockNote = "Pehle phone mein screen lock (PIN/pattern) ya fingerprint lagayein, phir dobara on karein."
+                                }
+                            } else {
+                                Brain.put(ctx, K_APP_LOCK, "0")
+                                lockOn = false
+                                lockNote = ""
+                            }
+                        }
+                        if (lockOn) Button(onClick = { setLock(true) }) { Text("On") }
+                        else OutlinedButton(onClick = { setLock(true) }) { Text("On") }
+                        if (!lockOn) Button(onClick = { setLock(false) }) { Text("Off") }
+                        else OutlinedButton(onClick = { setLock(false) }) { Text("Off") }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "On ho to app kholne par aur 30 second se zyada background mein rehne ke baad fingerprint ya phone PIN poochi jati hai. Ye aap ki yaadein aur kamai dusron se bachata hai.",
+                        color = Muted, fontSize = 12.sp
+                    )
+                    if (lockNote.isNotEmpty()) Text(lockNote, color = Pink, fontSize = 12.sp)
                     Spacer(Modifier.height(16.dp))
 
                     Text("Awaaz", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -437,7 +546,7 @@ fun HayatScreen(speak: (String) -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text("AI provider keys (Android Keystore se encrypted)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("AI provider keys (khaali chhor dein to build wali key use hoti hai)", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     SecretInput("Groq", groqKey) { groqKey = it }
                     Spacer(Modifier.height(8.dp))
@@ -452,7 +561,7 @@ fun HayatScreen(speak: (String) -> Unit) {
                     SecretInput("Marketstack", marketstackKey) { marketstackKey = it }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "Privacy: contacts, location aur keys aap ke phone par rehti hain (keys encrypted). " +
+                        "Privacy: contacts, location, yaadein, kamai aur reminders aap ke phone par rehte hain. " +
                         "Online AI mode mein aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
                         "Private Local mode mein kuch bhi cloud ko nahi jata. HAYAT koi data apne server par save nahi karti.",
                         fontSize = 11.sp, color = Muted
