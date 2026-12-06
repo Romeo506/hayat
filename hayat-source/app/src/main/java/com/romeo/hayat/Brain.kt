@@ -30,13 +30,12 @@ data class Reply(val text: String, val image: Bitmap? = null)
 
 /**
  * HAYAT brain.
- * 1) handleCommand: instant local phone commands (main thread safe, no network).
+ * 1) handleCommand: instant local phone commands and memory commands (no network).
  * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
- * API keys are typed once in Settings and stored encrypted by [KeyVault] (Android Keystore).
- * They are NOT compiled into the APK.
+ * API keys are stored encrypted by [KeyVault] (Android Keystore); built-in keys come from GitHub secrets.
  *
  * Two modes: Online AI (default) and Private Local. In Private Local mode nothing is sent to any cloud
- * service; only the local phone commands work. The mode never switches by itself.
+ * service; only the local phone commands and memory commands work. The mode never switches by itself.
  */
 object Brain {
 
@@ -59,11 +58,16 @@ object Brain {
 
     private const val LOCAL_MSG =
         "Private Local Mode on hai, is liye AI, internet aur image wali features band hain aur aap ki baat kisi cloud ko nahi bheji ja rahi. " +
-        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency. " +
+        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency, yaad rakhna. " +
         "Online AI chahiye to Settings mein 'Online AI' chunein."
 
     /** Name of the AI service that answered last (shown in Settings). */
     @Volatile var lastProvider: String = ""
+
+    /** Remembered facts added to the AI prompt (Online mode only). Refreshed on every online request. */
+    @Volatile private var memoryNote: String = ""
+
+    private fun sp(): String = SYSTEM_PROMPT + memoryNote
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -91,7 +95,7 @@ object Brain {
             val old = p.getString(n, "") ?: ""
             if (old.isBlank()) continue
             try {
-                if (KeyVault.read(ctx, n).isBlank()) KeyVault.save(ctx, n, old)
+                if (KeyVault.readStored(ctx, n).isBlank()) KeyVault.save(ctx, n, old)
                 editor.remove(n)
                 changed = true
             } catch (e: Exception) { /* keep the old value if encryption failed */ }
@@ -115,6 +119,7 @@ object Brain {
 
     // ---------- Urdu script -> Roman ----------
     private val urduMap = listOf(
+        "یاد رکھو" to "yaad rakho", "بھول جاؤ" to "bhool jao",
         "واٹس ایپ" to "whatsapp", "واٹسایپ" to "whatsapp", "یوٹیوب" to "youtube",
         "کال" to "call", "ٹارچ" to "torch", "فلیش لائٹ" to "flashlight",
         "کھولو" to "kholo", "کھول" to "kholo", "کرو" to "karo", "کو" to "ko",
@@ -129,11 +134,58 @@ object Brain {
         return r.replace(Regex("\\s+"), " ").trim()
     }
 
+    // ---------- Memory commands (local, private) ----------
+    /**
+     * yaad rakho <text> | yaadein | bhool jao <number> | sab bhool jao | yaad badlo <number> <new text>
+     * Returns null if the text is not a memory command.
+     */
+    private fun memoryCommand(ctx: Context, t: String, l: String): String? {
+        val refuse = "Password, PIN, OTP, card number ya API key main yaad nahi rakhti, ye mehfooz nahi. Koi aur baat batayein."
+        try {
+            if (l.startsWith("yaad rakho ")) {
+                val text = t.substring(11).trim()
+                if (text.isEmpty()) return "Kya yaad rakhna hai? Masalan: yaad rakho meri behan ka naam Ayesha hai"
+                if (MemoryStore.looksSensitive(text)) return refuse
+                val id = MemoryStore.add(ctx, text)
+                return "Yaad kar liya (#$id): $text"
+            }
+            if (l == "yaadein" || l == "meri yaadein" || l == "memory" || l == "what do you remember") {
+                val items = MemoryStore.all(ctx)
+                if (items.isEmpty()) return "Abhi kuch yaad nahi rakha. Likhein: yaad rakho ..."
+                return "Meri yaadein:\n" + items.joinToString("\n") { "#${it.id} ${it.text}" } +
+                    "\n\nMitane ke liye: bhool jao 3  |  sab bhool jao\nBadalne ke liye: yaad badlo 3 naya text"
+            }
+            if (l == "sab bhool jao" || l == "forget all") {
+                val n = MemoryStore.deleteAll(ctx)
+                return "$n yaadein mita di."
+            }
+            if (l.startsWith("bhool jao ") || l.startsWith("forget ")) {
+                val id = t.substringAfterLast(" ").removePrefix("#").toLongOrNull()
+                    ?: return "Kaun si yaad mitani hai? Number batayein, masalan: bhool jao 3"
+                return if (MemoryStore.delete(ctx, id)) "Yaad #$id mita di." else "Yaad #$id nahi mili."
+            }
+            if (l.startsWith("yaad badlo ")) {
+                val rest = t.substring(11).trim()
+                val id = rest.substringBefore(" ").removePrefix("#").toLongOrNull()
+                    ?: return "Masalan: yaad badlo 3 naya text"
+                val text = rest.substringAfter(" ", "").trim()
+                if (text.isEmpty()) return "Naya text bhi likhein, masalan: yaad badlo 3 naya text"
+                if (MemoryStore.looksSensitive(text)) return refuse
+                return if (MemoryStore.edit(ctx, id, text)) "Yaad #$id badal di: $text" else "Yaad #$id nahi mili."
+            }
+        } catch (e: Exception) {
+            return "Yaad ka masla: ${e.message}"
+        }
+        return null
+    }
+
     // ---------- Local commands (no network) ----------
-    /** Returns a reply if the text was a local phone command, otherwise null. */
+    /** Returns a reply if the text was a local phone or memory command, otherwise null. */
     fun handleCommand(ctx: Context, raw: String): String? {
         val t = normalize(raw)
         val l = t.lowercase()
+
+        memoryCommand(ctx, t, l)?.let { return it }
 
         if (l.contains("emergency") || l.contains("madad karo") || l.contains("bachao")) {
             return emergency(ctx)
@@ -297,6 +349,7 @@ object Brain {
     fun respond(ctx: Context, history: List<Pair<String, String>>, raw: String): Reply {
         // Private Local Mode: nothing leaves the phone.
         if (isLocal(ctx)) return Reply(LOCAL_MSG)
+        memoryNote = try { MemoryStore.promptNote(ctx) } catch (e: Exception) { "" }
         val t = normalize(raw)
         val l = t.lowercase()
         fun arg() = t.substringAfter(" ").trim()
@@ -482,7 +535,7 @@ object Brain {
 
     private fun openAiStyle(url: String, key: String, model: String, msgs: List<Pair<String, String>>): String {
         val arr = JSONArray()
-        arr.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+        arr.put(JSONObject().put("role", "system").put("content", sp()))
         msgs.forEach { (r, t) -> arr.put(JSONObject().put("role", r).put("content", t)) }
         val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", 500)
         val res = post(url, body, mapOf("Authorization" to "Bearer $key"))
@@ -505,7 +558,7 @@ object Brain {
     private fun geminiRaw(key: String, contents: JSONArray, grounded: Boolean = false, timeout: Int = 25000): String {
         val body = JSONObject()
             .put("contents", contents)
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sp()))))
         if (grounded) body.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent"
         val res = post(url, body, mapOf("x-goog-api-key" to key), timeout)
