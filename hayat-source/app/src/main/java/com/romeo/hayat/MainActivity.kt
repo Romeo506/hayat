@@ -38,12 +38,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -56,17 +55,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val Cyan = Color(0xFF00E5FF)
-private val Violet = Color(0xFF7C4DFF)
-private val Pink = Color(0xFFFF6BB5)
-private val Muted = Color(0xFFA9B4D6)
-private val LocalGreen = Color(0xFF69F0AE)
-
 private const val K_APP_LOCK = "app_lock"
+private const val K_THEME = "theme"
 private const val LOCK_GRACE_MS = 30_000L
 private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
 data class Msg(val role: String, val text: String, val image: Bitmap? = null)
+
+/** App-wide UI state: dark or light theme (saved in preferences). */
+object UiState {
+    var dark by mutableStateOf(true)
+}
 
 private val checkIns = listOf(
     "Kya haal hai? Aaj din kaisa guzra? Kuch khaya piya?",
@@ -75,9 +74,26 @@ private val checkIns = listOf(
     "Main yahin hoon. Koi kaam ho ya bas gup shup, bata dein."
 )
 
-/** Frosted-glass look: translucent fill with a thin light border. */
-private fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), alpha: Float = 0.07f): Modifier =
-    this.clip(shape).background(Color.White.copy(alpha = alpha)).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+/** HAYAT colour system: warm gold on charcoal (dark) and on ivory (light). */
+private fun hayatColors(dark: Boolean) = if (dark) {
+    darkColorScheme(
+        primary = Color(0xFFC9A96E), onPrimary = Color(0xFF1A1405),
+        secondary = Color(0xFF7FB7A4), onSecondary = Color(0xFF07140F),
+        background = Color(0xFF0E0E10), onBackground = Color(0xFFF2F0EA),
+        surface = Color(0xFF17171A), onSurface = Color(0xFFF2F0EA),
+        surfaceVariant = Color(0xFF222226), onSurfaceVariant = Color(0xFF9A968D),
+        outline = Color(0xFF34343A)
+    )
+} else {
+    lightColorScheme(
+        primary = Color(0xFF8A6B2E), onPrimary = Color(0xFFFFFFFF),
+        secondary = Color(0xFF2F7A63), onSecondary = Color(0xFFFFFFFF),
+        background = Color(0xFFF6F3EE), onBackground = Color(0xFF1A1A1A),
+        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1A1A1A),
+        surfaceVariant = Color(0xFFEDE8DF), onSurfaceVariant = Color(0xFF6F6B63),
+        outline = Color(0xFFD8D2C6)
+    )
+}
 
 class MainActivity : FragmentActivity() {
     private var tts: TextToSpeech? = null
@@ -91,6 +107,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Move any keys saved as plain text by older versions into encrypted storage.
         SecureStore.migrate(applicationContext)
+        UiState.dark = Brain.get(applicationContext, K_THEME) != "light"
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -99,7 +116,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Color(0xFF05060F), surface = Color(0xFF12122A))) {
+            MaterialTheme(colorScheme = hayatColors(UiState.dark)) {
                 if (unlocked) {
                     HayatScreen(speak = { text ->
                         if (Brain.isLocal(applicationContext)) {
@@ -174,12 +191,13 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF05060F)), contentAlignment = Alignment.Center) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp, letterSpacing = 6.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Locked hai. Fingerprint ya phone PIN se kholein.", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(20.dp))
+            Text("HAYAT", color = c.onBackground, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium, fontSize = 30.sp, letterSpacing = 8.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("Locked hai. Fingerprint ya phone PIN se kholein.", color = c.onSurfaceVariant, fontSize = 14.sp)
+            Spacer(Modifier.height(24.dp))
             Button(onClick = onUnlock) { Text("Unlock") }
         }
     }
@@ -187,8 +205,9 @@ private fun LockScreen(onUnlock: () -> Unit) {
 
 @Composable
 private fun SecretInput(label: String, value: String, onValueChange: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
     Column {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(label, color = c.onSurface, fontWeight = FontWeight.Medium)
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -197,10 +216,10 @@ private fun SecretInput(label: String, value: String, onValueChange: (String) ->
             visualTransformation = PasswordVisualTransformation(),
             placeholder = { Text("API key") },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Violet,
-                unfocusedBorderColor = Muted.copy(alpha = 0.45f)
+                focusedTextColor = c.onSurface,
+                unfocusedTextColor = c.onSurface,
+                focusedBorderColor = c.primary,
+                unfocusedBorderColor = c.outline
             )
         )
     }
@@ -208,14 +227,18 @@ private fun SecretInput(label: String, value: String, onValueChange: (String) ->
 
 @Composable
 private fun QuickChip(label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(50)
     Box(
-        Modifier.glass(RoundedCornerShape(50), 0.09f).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp)
-    ) { Text(label, color = Color.White, fontSize = 13.sp) }
+        Modifier.clip(shape).border(1.dp, c.outline, shape).clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) { Text(label, color = c.onSurface, fontSize = 13.sp) }
 }
 
 @Composable
 fun HayatScreen(speak: (String) -> Unit) {
     val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val messages = remember { mutableStateListOf(Msg("assistant", "Salam! Main HAYAT hoon. Boliye ya likhiye, main madad ke liye hazir hoon. 'help' likhein to saari commands dikhaungi.")) }
@@ -226,28 +249,17 @@ fun HayatScreen(speak: (String) -> Unit) {
     var checkInIndex by remember { mutableStateOf(0) }
     var listening by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
-    var happy by remember { mutableStateOf(false) }
-    var happyCount by remember { mutableStateOf(0) }
     // true = Private Local Mode (nothing goes to the cloud), false = Online AI Mode.
     var localMode by remember { mutableStateOf(Brain.isLocal(ctx)) }
 
-    // Keep the orb in sync with whether HAYAT is really speaking.
+    // Keep the status line in sync with whether HAYAT is really speaking.
     LaunchedEffect(Unit) { while (true) { speaking = Voice.isSpeaking; delay(150) } }
-    LaunchedEffect(happyCount) { if (happyCount > 0) { happy = true; delay(2500); happy = false } }
 
-    val orbState = when {
-        busy -> OrbState.THINKING
-        listening -> OrbState.LISTENING
-        speaking -> OrbState.SPEAKING
-        happy -> OrbState.HAPPY
-        else -> OrbState.IDLE
-    }
-    val stateLabel = when (orbState) {
-        OrbState.IDLE -> "tayyar"
-        OrbState.LISTENING -> "sun rahi hoon..."
-        OrbState.THINKING -> "soch rahi hoon..."
-        OrbState.SPEAKING -> "bol rahi hoon..."
-        OrbState.HAPPY -> "khush!"
+    val stateLabel = when {
+        busy -> "soch rahi hoon..."
+        listening -> "sun rahi hoon..."
+        speaking -> "bol rahi hoon..."
+        else -> "tayyar"
     }
 
     // Friend mode: if the app is open and nothing happens for 5 minutes, HAYAT checks in.
@@ -266,7 +278,6 @@ fun HayatScreen(speak: (String) -> Unit) {
         val q = text.trim()
         if (q.isEmpty() || busy) return
         lastActive = System.currentTimeMillis()
-        if (Regex("shukr|thank|zabardast|wah|great|love", RegexOption.IGNORE_CASE).containsMatchIn(q)) happyCount++
         messages.add(Msg("user", q))
         input = ""
         val quick = try { Brain.handleCommand(ctx, q) } catch (e: Exception) { "Command chalane mein masla: ${e.message}" }
@@ -335,69 +346,71 @@ fun HayatScreen(speak: (String) -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        HoloBackground()
+    val badgeColor = if (localMode) c.secondary else c.primary
 
+    Box(Modifier.fillMaxSize().background(c.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            // Top bar
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Header
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("HAYAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 5.sp)
+                    Text("HAYAT", color = c.onBackground, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium, fontSize = 26.sp, letterSpacing = 6.sp)
+                    Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stateLabel, color = Cyan, fontSize = 12.sp)
-                        Spacer(Modifier.width(8.dp))
+                        Text(stateLabel, color = c.onSurfaceVariant, fontSize = 12.sp)
+                        Spacer(Modifier.width(10.dp))
                         // The active mode is always visible.
                         Box(
-                            Modifier.glass(RoundedCornerShape(50), 0.10f).clickable { showSettings = true }
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                            Modifier.clip(RoundedCornerShape(50)).border(1.dp, badgeColor, RoundedCornerShape(50))
+                                .clickable { showSettings = true }.padding(horizontal = 9.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 if (localMode) "Private Local" else "Online AI",
-                                color = if (localMode) LocalGreen else Pink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                                color = badgeColor, fontSize = 11.sp, fontWeight = FontWeight.Medium
                             )
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Text("v" + BuildConfig.VERSION_NAME, color = c.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
-                Box(
-                    Modifier.size(42.dp).glass(CircleShape, 0.10f).clickable { showSettings = true },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White) }
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = c.onSurfaceVariant)
+                }
             }
-
-            // Living AI Orb
-            Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
-                LivingOrb(orbState, Modifier.size(170.dp))
-            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.outline))
 
             // Quick actions: fill the command so you only type the topic
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                QuickChip("Help") { input = "help" }
+                QuickChip("Kamai") { input = "kamai total" }
+                QuickChip("Reminder") { input = "reminder 10 minute " }
+                QuickChip("Timer") { input = "timer start " }
+                QuickChip("Agent") { input = "agent " }
                 QuickChip("Research") { input = "research " }
                 QuickChip("Image") { input = "image " }
                 QuickChip("Hadith") { input = "hadith " }
                 QuickChip("Stock") { input = "price " }
-                QuickChip("Kamai") { input = "kamai total" }
-                QuickChip("Reminder") { input = "reminder 10 minute " }
             }
 
             // Chat
             LazyColumn(
-                Modifier.weight(1f).padding(horizontal = 12.dp),
-                state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.weight(1f).padding(horizontal = 14.dp),
+                state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(messages) { m ->
                     val mine = m.role == "user"
-                    val shape = RoundedCornerShape(20.dp)
+                    val shape = RoundedCornerShape(18.dp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                         val bubble = if (mine)
-                            Modifier.widthIn(max = 300.dp).clip(shape)
-                                .background(Brush.linearGradient(listOf(Violet, Color(0xFF00B8D4))), shape)
+                            Modifier.widthIn(max = 320.dp).clip(shape)
+                                .background(c.primary.copy(alpha = 0.16f))
+                                .border(1.dp, c.primary.copy(alpha = 0.45f), shape)
                         else
-                            Modifier.widthIn(max = 300.dp).clip(shape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Cyan.copy(alpha = 0.35f), shape)
+                            Modifier.widthIn(max = 320.dp).clip(shape)
+                                .background(c.surface)
+                                .border(1.dp, c.outline, shape)
                         Column(bubble.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (m.image != null) {
                                 Image(
@@ -408,39 +421,39 @@ fun HayatScreen(speak: (String) -> Unit) {
                                 Spacer(Modifier.height(6.dp))
                             }
                             // Long-press any reply (including code) to select and copy.
-                            SelectionContainer { Text(m.text, color = Color.White, fontSize = 15.sp) }
+                            SelectionContainer { Text(m.text, color = c.onSurface, fontSize = 15.sp, lineHeight = 21.sp) }
                         }
                     }
                 }
             }
 
             // Input bar
+            val barShape = RoundedCornerShape(28.dp)
             Row(
-                Modifier.fillMaxWidth().padding(12.dp).glass(RoundedCornerShape(30.dp), 0.09f).padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(12.dp).clip(barShape).background(c.surface)
+                    .border(1.dp, c.outline, barShape).padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { cameraLauncher.launch(null) }) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = "Camera", tint = Pink)
+                    Icon(Icons.Filled.CameraAlt, contentDescription = "Camera", tint = c.onSurfaceVariant)
                 }
                 OutlinedTextField(
                     value = input, onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Yahan likhiye...", color = Muted) },
+                    placeholder = { Text("Yahan likhiye...", color = c.onSurfaceVariant) },
                     maxLines = 4,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedTextColor = c.onSurface, unfocusedTextColor = c.onSurface,
                         focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        cursorColor = Cyan
+                        cursorColor = c.primary
                     )
                 )
-                IconButton(onClick = { send(input) }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = Cyan) }
+                IconButton(onClick = { send(input) }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = c.primary) }
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Violet, Pink)))
-                        .clickable { startMic() },
+                    Modifier.size(46.dp).clip(CircleShape).background(c.primary).clickable { startMic() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Mic, contentDescription = "Mic", tint = Color.White) }
+                ) { Icon(Icons.Filled.Mic, contentDescription = "Mic", tint = c.onPrimary) }
             }
         }
     }
@@ -460,12 +473,12 @@ fun HayatScreen(speak: (String) -> Unit) {
         LaunchedEffect(Unit) { while (true) { voiceStatus = Voice.status; delay(300) } }
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            containerColor = Color(0xFF12122A),
-            title = { Text("Settings", color = Color.White) },
+            containerColor = c.surface,
+            title = { Text("Settings", color = c.onSurface, fontFamily = FontFamily.Serif) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     // ---- Mode ----
-                    Text("Mode", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Mode", color = c.onSurface, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val setMode: (Boolean) -> Unit = { local ->
@@ -481,17 +494,32 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (localMode)
-                            "Private Local: aap ki baat, awaaz ya photo kisi cloud service ko nahi jati. Sirf phone ki local commands (call, torch, app kholna, time, emergency, yaadein, kamai, reminders) aur phone ki apni awaaz chalti hain. AI jawab, research, image aur ElevenLabs awaaz band hain."
+                            "Private Local: aap ki baat, awaaz ya photo kisi cloud service ko nahi jati. Sirf phone ki local commands (call, torch, app kholna, time, emergency, yaadein, kamai, reminders, files) aur phone ki apni awaaz chalti hain. AI jawab, research, image, agent aur ElevenLabs awaaz band hain."
                         else
                             "Online AI: aap ka text chuni hui AI service (Groq, phir Gemini, phir OpenRouter) ko bheja jata hai, aur awaaz ke liye ElevenLabs ko." +
                             (if (Brain.lastProvider.isNotBlank()) " Aakhri jawab: ${Brain.lastProvider}." else ""),
-                        color = Muted, fontSize = 12.sp
+                        color = c.onSurfaceVariant, fontSize = 12.sp
                     )
-                    Text("Mode kabhi apne aap nahi badalta.", color = Muted, fontSize = 12.sp)
+                    Text("Mode kabhi apne aap nahi badalta.", color = c.onSurfaceVariant, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+
+                    // ---- Theme ----
+                    Text("Theme", color = c.onSurface, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val setTheme: (Boolean) -> Unit = { dark ->
+                            UiState.dark = dark
+                            Brain.put(ctx, K_THEME, if (dark) "dark" else "light")
+                        }
+                        if (UiState.dark) Button(onClick = { setTheme(true) }) { Text("Dark") }
+                        else OutlinedButton(onClick = { setTheme(true) }) { Text("Dark") }
+                        if (!UiState.dark) Button(onClick = { setTheme(false) }) { Text("Light") }
+                        else OutlinedButton(onClick = { setTheme(false) }) { Text("Light") }
+                    }
                     Spacer(Modifier.height(16.dp))
 
                     // ---- App lock ----
-                    Text("App Lock", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("App Lock", color = c.onSurface, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val setLock: (Boolean) -> Unit = { want ->
@@ -518,12 +546,12 @@ fun HayatScreen(speak: (String) -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "On ho to app kholne par aur 30 second se zyada background mein rehne ke baad fingerprint ya phone PIN poochi jati hai. Ye aap ki yaadein aur kamai dusron se bachata hai.",
-                        color = Muted, fontSize = 12.sp
+                        color = c.onSurfaceVariant, fontSize = 12.sp
                     )
-                    if (lockNote.isNotEmpty()) Text(lockNote, color = Pink, fontSize = 12.sp)
+                    if (lockNote.isNotEmpty()) Text(lockNote, color = c.primary, fontSize = 12.sp)
                     Spacer(Modifier.height(16.dp))
 
-                    Text("Awaaz", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Awaaz", color = c.onSurface, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val pick: (String) -> Unit = { g ->
@@ -537,16 +565,16 @@ fun HayatScreen(speak: (String) -> Unit) {
                         else OutlinedButton(onClick = { pick("male") }) { Text("Larka") }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(voiceStatus, color = Muted, fontSize = 12.sp)
+                    Text(voiceStatus, color = c.onSurfaceVariant, fontSize = 12.sp)
                     Spacer(Modifier.height(16.dp))
-                    Text("Emergency number", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Emergency number", color = c.onSurface, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = emergency, onValueChange = { emergency = it }, singleLine = true,
                         placeholder = { Text("+92...") },
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = c.onSurface, unfocusedTextColor = c.onSurface)
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text("AI provider keys (khaali chhor dein to build wali key use hoti hai)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("AI provider keys (khaali chhor dein to build wali key use hoti hai)", color = c.onSurface, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     SecretInput("Groq", groqKey) { groqKey = it }
                     Spacer(Modifier.height(8.dp))
@@ -561,11 +589,13 @@ fun HayatScreen(speak: (String) -> Unit) {
                     SecretInput("Marketstack", marketstackKey) { marketstackKey = it }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "Privacy: contacts, location, yaadein, kamai aur reminders aap ke phone par rehte hain. " +
+                        "Privacy: contacts, location, yaadein, kamai, reminders aur files aap ke phone par rehte hain. " +
                         "Online AI mode mein aap ka text chuni hui AI service ko, aur awaaz ke liye ElevenLabs ko bheja jata hai. " +
                         "Private Local mode mein kuch bhi cloud ko nahi jata. HAYAT koi data apne server par save nahi karti.",
-                        fontSize = 11.sp, color = Muted
+                        fontSize = 11.sp, color = c.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text("HAYAT v" + BuildConfig.VERSION_NAME, fontSize = 11.sp, color = c.onSurfaceVariant)
                 }
             },
             confirmButton = {

@@ -11,6 +11,7 @@ import java.util.Locale
 /**
  * Work tracker: projects, leads (possible clients / opportunities) and time tracking.
  * Everything is stored in a private SQLite database on the phone and works offline.
+ * It also forwards file commands to [Workspace].
  */
 object Work {
 
@@ -135,9 +136,12 @@ object Work {
 
     private fun idOf(t: String): Long? = t.substringAfterLast(" ").removePrefix("#").toLongOrNull()
 
-    /** Returns a reply if the text is a project, lead or timer command, otherwise null. */
+    /** Returns a reply if the text is a file, project, lead or timer command, otherwise null. */
     fun handle(ctx: Context, t: String, l: String): String? {
         try {
+            // ---- Files ----
+            Workspace.handle(ctx, t, l)?.let { return it }
+
             // ---- Projects ----
             if (l.startsWith("project add ")) {
                 val name = t.substring(12).trim()
@@ -177,7 +181,7 @@ object Work {
                 val task = t.substring(12).trim()
                 if (task.isEmpty()) return "Likhein: timer start Ali ki website"
                 val r = running(ctx)
-                if (r != null) return "Pehle se chal raha hai: ${r.first} (${Work.formatDuration(System.currentTimeMillis() - r.second)} se). Rokne ke liye: timer stop"
+                if (r != null) return "Pehle se chal raha hai: ${r.first} (${formatDuration(System.currentTimeMillis() - r.second)} se). Rokne ke liye: timer stop"
                 startTimer(ctx, task)
                 return "Timer shuru: $task. Rokne ke liye: timer stop"
             }
