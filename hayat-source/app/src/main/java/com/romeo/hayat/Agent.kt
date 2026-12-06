@@ -49,8 +49,8 @@ object AgentHistory {
 /**
  * Small, safe agent: the AI turns a goal into a short plan, HAYAT shows the plan, and only after the
  * user says "haan" does it run the steps. Steps can only be commands from a fixed allow-list of
- * low-risk local tools (no calls, no SMS, no emergency, no money). Every run is saved with the real
- * result of each step. Needs Online AI mode for the planning step.
+ * low-risk local tools (no calls, no SMS, no emergency, no deleting, no marking money as received).
+ * Every run is saved with the real result of each step. Needs Online AI mode for the planning step.
  */
 object Agent {
 
@@ -59,7 +59,8 @@ object Agent {
     /** Entries ending with a space are prefixes; the others must match exactly. */
     private val allowed = listOf(
         "reminder ", "kamai add ", "baqaya ", "yaad rakho ", "open ", "youtube ",
-        "kamai total", "kamai list", "reminders", "yaadein"
+        "project add ", "lead add ", "kamai client ",
+        "kamai total", "kamai list", "reminders", "yaadein", "project list", "lead list", "timer report"
     )
 
     fun isAllowed(step: String): Boolean {
@@ -89,10 +90,16 @@ object Agent {
             "Commands:\n" +
             "reminder <number> minute <text>\n" +
             "reminder <number> ghante <text>\n" +
-            "kamai add <raqam> <note>\n" +
+            "kamai add <raqam> <note>   (note ka pehla lafz client ka naam)\n" +
             "baqaya <raqam> <note>\n" +
             "kamai total\n" +
             "kamai list\n" +
+            "kamai client <naam>\n" +
+            "project add <naam>\n" +
+            "project list\n" +
+            "lead add <text>\n" +
+            "lead list\n" +
+            "timer report\n" +
             "reminders\n" +
             "yaad rakho <text>\n" +
             "yaadein\n" +
@@ -104,7 +111,7 @@ object Agent {
         val steps = parsed.filter { isAllowed(it) }.take(MAX_STEPS)
         val dropped = parsed.size - steps.size
         if (steps.isEmpty()) {
-            return "Is maqsad ke liye mere paas surakshit tool nahi hain. Main sirf reminder, kamai tracker, yaad, " +
+            return "Is maqsad ke liye mere paas surakshit tool nahi hain. Main sirf reminder, kamai/project/lead tracker, yaad, " +
                 "app kholna aur YouTube search se kaam kar sakti hoon."
         }
         val app = ctx.applicationContext

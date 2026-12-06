@@ -81,9 +81,22 @@ object Earnings {
         val pending = sum(ctx, "SELECT COALESCE(SUM(amount),0) FROM earnings WHERE paid=0", emptyArray())
         return Triple(month, all, pending)
     }
+
+    /** Entries whose note starts with [name] (the first word of the note is the client): (received, pending, count). */
+    fun clientTotals(ctx: Context, name: String): Triple<Double, Double, Int> {
+        val like = name.trim().lowercase() + "%"
+        db(ctx).rawQuery(
+            "SELECT COALESCE(SUM(CASE WHEN paid=1 THEN amount END),0), " +
+                "COALESCE(SUM(CASE WHEN paid=0 THEN amount END),0), COUNT(*) " +
+                "FROM earnings WHERE lower(note) LIKE ?",
+            arrayOf(like)
+        ).use { c ->
+            return if (c.moveToFirst()) Triple(c.getDouble(0), c.getDouble(1), c.getInt(2)) else Triple(0.0, 0.0, 0)
+        }
+    }
 }
 
-/** Extra local commands: earnings, reminders, notifications, agent history and help. They never use the network. */
+/** Extra local commands: earnings, work tracker, reminders, notifications, agent history and help. No network. */
 object Extras {
 
     /** "5000" or "5,000" or "12.5" -> number; anything else -> null. */
@@ -102,6 +115,10 @@ object Extras {
         "- yaad rakho ... | yaadein | bhool jao 3 | yaad badlo 3 text\n" +
         "- reminder 10 minute chai | reminder 2 ghante namaz | reminders | reminder cancel 3\n" +
         "- kamai add 5000 Ali website | baqaya 3000 Sara logo | kamai list | kamai total | kamai paid 2 | kamai delete 2\n" +
+        "- kamai client Ali (us client ka hisaab) | kamai export (CSV text)\n" +
+        "- project add Ali ki website | project list | project done 2\n" +
+        "- lead add Sara ko logo chahiye | lead list | lead close 2\n" +
+        "- timer start Ali ki website | timer stop | timer | timer report\n" +
         "- notifications settings | notifications | notifications clear\n" +
         "- agent <maqsad> (plan banati hai, aap ki haan par chalati hai) | agent history\n" +
         "- hadith ..., price AAPL, research ..., image ... (Online AI mode)"
@@ -109,6 +126,9 @@ object Extras {
     fun handle(ctx: Context, t: String, l: String): String? {
         try {
             if (l == "help" || l == "commands") return HELP
+
+            // ---- Projects, leads, time tracking ----
+            Work.handle(ctx, t, l)?.let { return it }
 
             // ---- Agent history ----
             if (l == "agent") {
@@ -161,6 +181,20 @@ object Extras {
             }
 
             // ---- Earnings ----
+            if (l.startsWith("kamai client ")) {
+                val name = t.substring(13).trim()
+                if (name.isEmpty()) return "Client ka naam likhein, masalan: kamai client Ali"
+                val (paid, pending, n) = Earnings.clientTotals(ctx, name)
+                if (n == 0) return "'$name' ki koi entry nahi mili. (Entry ke note ka pehla lafz client ka naam hota hai, masalan: kamai add 5000 Ali website)"
+                return "$name ka hisaab ($n entries):\nMil gaye: ${fmt(paid)}\nBaqaya: ${fmt(pending)}"
+            }
+            if (l == "kamai export") {
+                val items = Earnings.list(ctx, 500).reversed()
+                if (items.isEmpty()) return "Abhi koi kamai save nahi."
+                return "id,raqam,halat,note\n" + items.joinToString("\n") {
+                    "${it.id},${it.amount},${if (it.paid) "mil gaye" else "baqaya"},${it.note.replace(",", " ")}"
+                } + "\n\n(Is text ko dabakar select karke copy kar lein.)"
+            }
             if (l.startsWith("kamai add ") || l.startsWith("baqaya ")) {
                 val paid = l.startsWith("kamai add ")
                 val rest = (if (paid) t.substring(10) else t.substring(7)).trim()
