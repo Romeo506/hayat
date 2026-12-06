@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Keys come from GitHub Actions secrets (environment variables) at build time.
+// Nothing is stored in the repository. If a variable is missing, the key is simply empty.
+fun envKey(name: String): String = "\"" + (System.getenv(name) ?: "").trim() + "\""
+
 android {
     namespace = "com.romeo.hayat"
     compileSdk = 34
@@ -11,8 +15,15 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "3.5"
+        versionCode = 6
+        versionName = "3.6"
+
+        buildConfigField("String", "GROQ_KEY", envKey("GROQ_KEY"))
+        buildConfigField("String", "GEMINI_KEY", envKey("GEMINI_KEY"))
+        buildConfigField("String", "OPENROUTER_KEY", envKey("OPENROUTER_KEY"))
+        buildConfigField("String", "ELEVENLABS_KEY", envKey("ELEVENLABS_KEY"))
+        buildConfigField("String", "SUNNAH_KEY", envKey("SUNNAH_KEY"))
+        buildConfigField("String", "MARKETSTACK_KEY", envKey("MARKETSTACK_KEY"))
     }
 
     buildTypes {

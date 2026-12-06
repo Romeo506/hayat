@@ -15,6 +15,10 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Encrypts provider API keys with an AES-256 key held by Android Keystore.
  * The encryption key is non-exportable; only ciphertext is stored in app preferences.
+ *
+ * [read] returns a key typed in Settings if there is one; otherwise the key that was built in from
+ * GitHub Actions secrets (so you do not have to type anything). Built-in keys are inside the APK:
+ * use this APK only on your own phone and do not share it.
  */
 object KeyVault {
     private const val STORE = "hayat_encrypted_keys"
@@ -40,6 +44,17 @@ object KeyVault {
         return generator.generateKey()
     }
 
+    /** Key that was built into the APK from GitHub secrets (empty if none). */
+    private fun builtIn(name: String): String = when (name) {
+        "groq" -> BuildConfig.GROQ_KEY
+        "gemini" -> BuildConfig.GEMINI_KEY
+        "openrouter" -> BuildConfig.OPENROUTER_KEY
+        "elevenlabs" -> BuildConfig.ELEVENLABS_KEY
+        "sunnah" -> BuildConfig.SUNNAH_KEY
+        "marketstack" -> BuildConfig.MARKETSTACK_KEY
+        else -> ""
+    }
+
     fun save(context: Context, name: String, value: String) {
         if (value.isBlank()) {
             context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(name).apply()
@@ -58,7 +73,12 @@ object KeyVault {
             .apply()
     }
 
-    fun read(context: Context, name: String): String {
+    /** Typed-in key if present, otherwise the built-in key. */
+    fun read(context: Context, name: String): String =
+        readStored(context, name).ifBlank { builtIn(name) }
+
+    /** Only what the user typed in Settings (encrypted on the phone), without the built-in fallback. */
+    fun readStored(context: Context, name: String): String {
         val encoded = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(name, null)
             ?: return ""
         return try {
