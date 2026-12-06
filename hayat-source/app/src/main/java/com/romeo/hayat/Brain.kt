@@ -30,12 +30,14 @@ data class Reply(val text: String, val image: Bitmap? = null)
 
 /**
  * HAYAT brain.
- * 1) handleCommand: instant local phone commands and memory commands (no network).
+ * 1) handleCommand: instant local phone commands, memory and earnings commands (no network).
  * 2) respond: network features (hadith, stock price, deep research, image creation) and the AI router.
  * API keys are stored encrypted by [KeyVault] (Android Keystore); built-in keys come from GitHub secrets.
  *
  * Two modes: Online AI (default) and Private Local. In Private Local mode nothing is sent to any cloud
- * service; only the local phone commands and memory commands work. The mode never switches by itself.
+ * service; only local commands work. The mode never switches by itself.
+ *
+ * Risky actions (a direct phone call) ask for confirmation first: the user must answer "haan" or "nahi".
  */
 object Brain {
 
@@ -58,7 +60,7 @@ object Brain {
 
     private const val LOCAL_MSG =
         "Private Local Mode on hai, is liye AI, internet aur image wali features band hain aur aap ki baat kisi cloud ko nahi bheji ja rahi. " +
-        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency, yaad rakhna. " +
+        "Phone ki local commands chal rahi hain: call, torch, app kholna, time, emergency, yaad rakhna, kamai tracker. " +
         "Online AI chahiye to Settings mein 'Online AI' chunein."
 
     /** Name of the AI service that answered last (shown in Settings). */
@@ -66,6 +68,9 @@ object Brain {
 
     /** Remembered facts added to the AI prompt (Online mode only). Refreshed on every online request. */
     @Volatile private var memoryNote: String = ""
+
+    /** An action waiting for the user's "haan" / "nahi". */
+    @Volatile private var pending: (() -> String)? = null
 
     private fun sp(): String = SYSTEM_PROMPT + memoryNote
 
@@ -125,13 +130,29 @@ object Brain {
         "کھولو" to "kholo", "کھول" to "kholo", "کرو" to "karo", "کو" to "ko",
         "آن" to "on", "آف" to "off", "بند" to "off", "ٹائم" to "time",
         "مدد" to "madad", "بچاؤ" to "bachao", "ایمرجنسی" to "emergency", "میسج" to "message",
-        "حدیث" to "hadith", "تحقیق" to "research", "تصویر" to "image"
+        "حدیث" to "hadith", "تحقیق" to "research", "تصویر" to "image",
+        "ہاں" to "haan", "نہیں" to "nahi"
     )
 
     private fun normalize(s: String): String {
         var r = s
         for ((u, l) in urduMap) r = r.replace(u, l)
         return r.replace(Regex("\\s+"), " ").trim()
+    }
+
+    // ---------- Confirmation for risky actions ----------
+    /**
+     * If an action is waiting for confirmation, any new message settles it:
+     * "haan" runs it, "nahi" cancels it, anything else forgets it and is handled normally.
+     */
+    private fun checkPending(l: String): String? {
+        val p = pending ?: return null
+        pending = null
+        return when (l) {
+            "haan", "han", "ha", "yes", "ok", "kar do", "haan karo" -> p()
+            "nahi", "na", "no", "cancel" -> "Theek hai, cancel kar diya."
+            else -> null
+        }
     }
 
     // ---------- Memory commands (local, private) ----------
@@ -180,12 +201,14 @@ object Brain {
     }
 
     // ---------- Local commands (no network) ----------
-    /** Returns a reply if the text was a local phone or memory command, otherwise null. */
+    /** Returns a reply if the text was a local command, otherwise null. */
     fun handleCommand(ctx: Context, raw: String): String? {
         val t = normalize(raw)
         val l = t.lowercase()
 
+        checkPending(l)?.let { return it }
         memoryCommand(ctx, t, l)?.let { return it }
+        Extras.handle(ctx, t, l)?.let { return it }
 
         if (l.contains("emergency") || l.contains("madad karo") || l.contains("bachao")) {
             return emergency(ctx)
@@ -203,9 +226,17 @@ object Brain {
                 callName.replace(" ", "") else findNumber(ctx, callName)
             if (number == null) return "'$callName' contacts mein nahi mila (ya contacts ki permission nahi di)."
             val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            val action = if (granted) Intent.ACTION_CALL else Intent.ACTION_DIAL
-            start(ctx, Intent(action, Uri.parse("tel:$number")))
-            return "$callName ko call kar raha hoon."
+            if (granted) {
+                // A direct call needs the user's confirmation first.
+                val app = ctx.applicationContext
+                pending = {
+                    start(app, Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
+                    "$callName ko call kar raha hoon."
+                }
+                return "$callName ($number) ko call karun? 'haan' ya 'nahi' likhein."
+            }
+            start(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
+            return "$callName ka number dialer mein khol diya, call button aap dabayein."
         }
 
         if (l.startsWith("whatsapp ") || l.startsWith("message ")) {
@@ -216,7 +247,7 @@ object Brain {
             if (number == null) return "'$name' contacts mein nahi mila."
             val clean = number.filter { it.isDigit() }
             start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean?text=" + URLEncoder.encode(msg, "UTF-8"))))
-            return "WhatsApp khol raha hoon, message tayyar hai."
+            return "WhatsApp khol raha hoon, message tayyar hai. Send aap khud dabayein."
         }
 
         val openName = when {
