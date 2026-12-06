@@ -15,8 +15,8 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "3.6"
+        versionCode = 7
+        versionName = "3.7"
 
         buildConfigField("String", "GROQ_KEY", envKey("GROQ_KEY"))
         buildConfigField("String", "GEMINI_KEY", envKey("GEMINI_KEY"))
@@ -54,4 +54,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    testImplementation("junit:junit:4.13.2")
 }

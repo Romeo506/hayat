@@ -21,6 +21,10 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Run unit tests
+        working-directory: hayat-source
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build debug APK
         working-directory: hayat-source
         env:
@@ -36,3 +40,11 @@ jobs:
         with:
           name: HAYAT-debug-apk
           path: hayat-source/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAYAT-test-report
+          path: hayat-source/app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
