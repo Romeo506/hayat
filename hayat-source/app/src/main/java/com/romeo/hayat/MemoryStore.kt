@@ -64,11 +64,12 @@ object MemoryStore {
 
     fun deleteAll(ctx: Context): Int = db(ctx).delete("facts", null, null)
 
-    /** Extra instructions for the AI (Online mode only): the newest remembered facts. */
+    /** Extra instructions for the AI (Online mode only): remembered facts and added skills. */
     fun promptNote(ctx: Context): String {
         val items = all(ctx).takeLast(20)
-        if (items.isEmpty()) return ""
-        return "\nYe baatein user ne khud yaad rakhne ko kaha hai (sirf zaroorat par istemal karo):\n" +
-            items.joinToString("\n") { "- " + it.text }
+        val facts = if (items.isEmpty()) "" else
+            "\nYe baatein user ne khud yaad rakhne ko kaha hai (sirf zaroorat par istemal karo):\n" +
+                items.joinToString("\n") { "- " + it.text }
+        return facts + Skills.promptNote(ctx)
     }
 }

@@ -96,7 +96,7 @@ object Earnings {
     }
 }
 
-/** Extra local commands: earnings, work tracker, reminders, notifications, agent history and help. No network. */
+/** Extra local commands: earnings, work tracker, reminders, notifications, agent history, skills and help. */
 object Extras {
 
     /** "5000" or "5,000" or "12.5" -> number; anything else -> null. */
@@ -121,11 +121,15 @@ object Extras {
         "- timer start Ali ki website | timer stop | timer | timer report\n" +
         "- notifications settings | notifications | notifications clear\n" +
         "- agent <maqsad> (plan banati hai, aap ki haan par chalati hai) | agent history\n" +
+        "- skill add <github link> | skills | skill remove <naam>\n" +
         "- hadith ..., price AAPL, research ..., image ... (Online AI mode)"
 
     fun handle(ctx: Context, t: String, l: String): String? {
         try {
             if (l == "help" || l == "commands") return HELP
+
+            // ---- Skills ----
+            Skills.handle(ctx, t, l)?.let { return it }
 
             // ---- Projects, leads, time tracking ----
             Work.handle(ctx, t, l)?.let { return it }
