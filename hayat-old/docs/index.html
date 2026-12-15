@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HAYAT Privacy Policy</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1a1a2e; --muted:#555a6e; --accent:#6d3fd6; --card:#f4f1fb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b0b1a; --fg:#ecebf7; --muted:#a6a8c0; --accent:#22d3ee; --card:#15152b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; line-height:1.65; }
+  main { max-width:760px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:1.9rem; margin:0 0 4px; color:var(--accent); letter-spacing:1px; }
+  h2 { font-size:1.15rem; margin:30px 0 8px; color:var(--accent); }
+  p, li { color:var(--fg); }
+  .meta { color:var(--muted); font-size:.9rem; margin-bottom:20px; }
+  .box { background:var(--card); border-radius:12px; padding:14px 16px; margin:14px 0; }
+  ul { padding-left:20px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>HAYAT</h1>
+  <div class="meta">Privacy Policy &middot; Last updated: October 18, 2026</div>
+
+  <p>HAYAT is a personal AI voice assistant app for Android, made by Romeo ("we", "us"). This policy explains what the app accesses, what leaves your phone, and the choices you have. By using HAYAT you agree to this policy.</p>
+
+  <h2>1. Summary</h2>
+  <div class="box">
+    <ul>
+      <li>We do <strong>not</strong> run our own servers that collect your data.</li>
+      <li>We do <strong>not</strong> sell, rent or share your data for advertising.</li>
+      <li>Your chats, settings and API key are stored <strong>on your phone</strong>.</li>
+      <li>Your messages go to the AI provider whose API key <strong>you</strong> enter (Groq, Cerebras, Google Gemini or OpenRouter) only to get a reply.</li>
+    </ul>
+  </div>
+
+  <h2>2. Permissions and why the app needs them</h2>
+  <ul>
+    <li><strong>Microphone:</strong> to hear your voice commands and for the "Hayat" wake word. Speech is converted to text by your phone's own speech recognition service (for example Google Speech Services).</li>
+    <li><strong>Contacts:</strong> to find a contact by name when you say "call Ahmed" or "send a WhatsApp message to Ahmed". Contacts are not uploaded or stored by us.</li>
+    <li><strong>Phone / Calls:</strong> to place a call when you ask.</li>
+    <li><strong>Notifications and foreground service:</strong> to keep HAYAT running in the background until you stop it from the notification bar.</li>
+    <li><strong>Battery optimisation exemption:</strong> so Android does not close the app while it listens.</li>
+    <li><strong>Internet:</strong> to contact the AI provider you chose.</li>
+  </ul>
+
+  <h2>3. Accessibility Service</h2>
+  <div class="box">
+    <p>HAYAT uses Android's <strong>Accessibility Service API</strong> only if you turn it on yourself in Settings. It is used for these features only:</p>
+    <ul>
+      <li>Reading the text on your screen when you ask "what is on my screen?".</li>
+      <li>Performing actions you request by voice or text, such as locking the phone or opening and tapping items in apps (for example sending a WhatsApp message).</li>
+    </ul>
+    <p>Screen content is read only when you give such a command. Password fields are skipped, and long digit sequences (such as OTPs, card or phone numbers) are replaced with "[hidden]" before any text leaves your phone. After HAYAT reads your screen, any call or message it proposes needs your confirmation first. It is not recorded in the background, not sold, and not used for advertising. When you ask about your screen, the text of that screen may be sent to your chosen AI provider to answer your question. You can turn the service off at any time in Android Settings &rarr; Accessibility.</p>
+  </div>
+
+  <h2>4. Data stored on your device</h2>
+  <ul>
+    <li>Your chat history and "remembered facts" (if you use the memory feature).</li>
+    <li>App settings such as language, voice and model name.</li>
+    <li>Your API key, saved locally in the app's private storage.</li>
+  </ul>
+  <p>You can delete all of this by clearing the app's storage or uninstalling the app.</p>
+
+  <h2>5. Data sent to third parties</h2>
+  <p>To generate an answer, the text of your message (and recent chat context) is sent over the internet to the AI provider linked to the API key you entered:</p>
+  <ul>
+    <li>Groq &mdash; <a href="https://groq.com/privacy-policy">groq.com/privacy-policy</a></li>
+    <li>Google (Gemini) &mdash; <a href="https://policies.google.com/privacy">policies.google.com/privacy</a></li>
+    <li>OpenRouter &mdash; <a href="https://openrouter.ai/privacy">openrouter.ai/privacy</a></li>
+    <li>Cerebras &mdash; <a href="https://www.cerebras.ai/privacy">cerebras.ai/privacy</a></li>
+  </ul>
+  <p>These providers handle data under their own policies. Please do not say or type passwords, card numbers or other highly sensitive information to the assistant. Your phone's speech recognition and text-to-speech engines are also provided by Google or your phone maker and follow their policies.</p>
+
+  <p><strong>Research mode:</strong> when you ask HAYAT to research a topic, the topic text is sent to Google Gemini (with Google Search) or Groq (with its web search tool) using your own API key. In Deep Research mode, search queries are sent to DuckDuckGo and Wikipedia, and the app opens a few public web pages directly from your phone (those sites can see your IP address like any browser visit); the collected text is sent to your chosen AI provider to write the report. The report and its sources are shown on your phone only.</p>
+
+  <h2>6. What we do not do</h2>
+  <ul>
+    <li>No selling or sharing of personal data.</li>
+    <li>No advertising and no ad trackers.</li>
+    <li>No access to your data by us. We have no server that receives it.</li>
+  </ul>
+
+  <h2>7. Children</h2>
+  <p>HAYAT is not intended for children under 13. We do not knowingly collect data from children.</p>
+
+  <h2>8. Your choices</h2>
+  <ul>
+    <li>Revoke any permission at any time in Android Settings &rarr; Apps &rarr; HAYAT &rarr; Permissions.</li>
+    <li>Turn off Accessibility in Settings &rarr; Accessibility.</li>
+    <li>Delete your API key from the Control page, or uninstall the app to remove all local data.</li>
+  </ul>
+
+  <h2>9. Security</h2>
+  <p>Your API key and chats stay in the app's private storage on your phone. No method of storage or transmission is perfectly secure, so please keep your phone locked and your API key private.</p>
+
+  <h2>10. International use</h2>
+  <p>HAYAT can be used in any country. Because your messages go to AI providers that may process data in other countries, your text may be handled outside your own country.</p>
+
+  <h2>11. Changes to this policy</h2>
+  <p>If we change this policy, the new version will be posted on this page with an updated date.</p>
+
+  <h2>12. Contact</h2>
+  <p>Questions, problems or data requests:<br>
+  Romeo &middot; Email: <a href="mailto:muzammilromeo351@gmail.com">muzammilromeo351@gmail.com</a> &middot; WhatsApp: 03254485257</p>
+</main>
+</body>
+</html>

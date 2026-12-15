@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HAYAT</string>
+    <string name="access_desc">HAYAT sirf tab screen ka text parhti hai jab aap screen ke baare mein poochte hain, aur aapke kehne par phone lock ya back/home karti hai.</string>
+</resources>
