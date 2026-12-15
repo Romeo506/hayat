@@ -1,0 +1,32 @@
+name: Unpack old HAYAT zip
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/extract-old.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip into hayat-old and commit
+        run: |
+          mkdir -p /tmp/old
+          unzip -q HAYAT-project.zip -d /tmp/old
+          rm -rf hayat-old
+          mkdir hayat-old
+          cp -r /tmp/old/. hayat-old/
+          find hayat-old -type d \( -name build -o -name .gradle -o -name .git \) -prune -exec rm -rf {} + || true
+          find hayat-old -type f | sort > /tmp/files.txt
+          cp /tmp/files.txt hayat-old/_FILE_LIST.txt
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add hayat-old
+          git commit -m "Unpack old HAYAT zip so its source can be read" || echo "nothing to commit"
+          git push
