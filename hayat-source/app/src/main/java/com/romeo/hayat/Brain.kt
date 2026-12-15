@@ -49,9 +49,10 @@ object Brain {
     const val K_MODE = "ai_mode" // "online" or "local"
 
     // Model names can be changed here if a provider retires one.
-    private const val GROQ_MODEL = "llama-3.1-8b-instant"
-    private const val GEMINI_MODEL = "gemini-2.0-flash"
-    private const val OPENROUTER_MODEL = "meta-llama/llama-3.1-8b-instruct:free"
+    // Dec 2026: Groq retired llama-3.1-8b-instant (Aug 16), Gemini retired 2.0 flash (Jun 1).
+    private const val GROQ_MODEL = "openai/gpt-oss-20b"
+    private const val GEMINI_MODEL = "gemini-3.5-flash-lite"
+    private const val OPENROUTER_MODEL = "openai/gpt-oss-20b:free"
 
     private const val SYSTEM_PROMPT =
         "You are HAYAT, a caring, friendly personal assistant and companion. " +
@@ -558,7 +559,7 @@ object Brain {
         conn.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = conn.responseCode
         val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-        if (code !in 200..299) throw RuntimeException("HTTP $code")
+        if (code !in 200..299) throw RuntimeException("HTTP $code " + text.replace(Regex("\\s+"), " ").take(100))
         return text
     }
 
@@ -574,10 +575,17 @@ object Brain {
         val arr = JSONArray()
         arr.put(JSONObject().put("role", "system").put("content", sp()))
         msgs.forEach { (r, t) -> arr.put(JSONObject().put("role", r).put("content", t)) }
-        val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", 500)
+        // gpt-oss models think first; keep that short so the answer fits in max_tokens.
+        val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", 1500)
+        if (model.startsWith("openai/gpt-oss")) {
+            if (url.contains("groq")) body.put("reasoning_effort", "low")
+            else body.put("reasoning", JSONObject().put("effort", "low"))
+        }
         val res = post(url, body, mapOf("Authorization" to "Bearer $key"))
-        return JSONObject(res).getJSONArray("choices").getJSONObject(0)
-            .getJSONObject("message").getString("content").trim()
+        val text = JSONObject(res).getJSONArray("choices").getJSONObject(0)
+            .getJSONObject("message").optString("content", "").trim()
+        if (text.isEmpty() || text == "null") throw RuntimeException("khali jawab")
+        return text
     }
 
     private fun chatContents(msgs: List<Pair<String, String>>): JSONArray {
