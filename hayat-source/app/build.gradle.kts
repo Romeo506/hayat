@@ -15,8 +15,8 @@ android {
         applicationId = "com.romeo.hayat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "3.9"
+        versionCode = 10
+        versionName = "4.0"
 
         buildConfigField("String", "GROQ_KEY", envKey("GROQ_KEY"))
         buildConfigField("String", "GEMINI_KEY", envKey("GEMINI_KEY"))
@@ -50,6 +50,8 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.1")
+    // Newer fragment: the old one pulled in by biometric crashes permission requests (16-bit requestCode).
+    implementation("androidx.fragment:fragment-ktx:1.8.2")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.ui:ui")
