@@ -1,0 +1,70 @@
+name: Build OLD HAYAT (hayat-old)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'hayat-old/**'
+      - '.github/workflows/build-old.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Small code fixes (safe to run again)
+        run: |
+          python3 - <<'PY'
+          p = 'hayat-old/app/src/main/java/com/hayat/app/AiClient.kt'
+          s = open(p, encoding='utf-8').read()
+          old = '        out.add("gemini-2.5-flash-lite")\n'
+          assert old in s, 'gemini line not found'
+          if 'gemini-3.5-flash-lite' not in s:
+              s = s.replace(old, '        out.add("gemini-3.5-flash-lite")\n' + old, 1)
+              open(p, 'w', encoding='utf-8').write(s)
+              print('patched AiClient.kt')
+          else:
+              print('already patched')
+          PY
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add hayat-old
+          git commit -m "Old HAYAT: add current Gemini model name" || echo "nothing to commit"
+          git push || true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: hayat-old
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+        run: |
+          mkdir -p out
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hayat.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/hayat.jks"
+            gradle assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk out/HAYAT.apk
+          else
+            gradle assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk out/HAYAT.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HAYAT-OLD-APK
+          path: hayat-old/out/HAYAT.apk
