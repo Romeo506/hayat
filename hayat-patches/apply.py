@@ -54,7 +54,18 @@ rex('AiClient.kt', r'connectTimeout = 8000(\s+)readTimeout = 30000', r'connectTi
 rex('AiClient.kt', r'connectTimeout = 15000(\s+)readTimeout = 45000', r'connectTimeout = 8000\1readTimeout = 25000')
 
 # ---- NEW SYSTEMS: skills and live preview of pages the AI writes
-rep('AiClient.kt', '+ memText + Memory.promptText(c)', '+ memText + Memory.promptText(c) + Skills.promptText(c)')
+ai_path = BASE + 'AiClient.kt'
+ai = open(ai_path, encoding='utf-8').read()
+if 'Skills.promptText(' in ai:
+    print('skip (already done): skills in AI instructions')
+else:
+    ai2, n = re.subn(r'Memory\.promptText\((\w+)\)', r'Memory.promptText(\1) + Skills.promptText(\1)', ai, count=1)
+    if n:
+        open(ai_path, 'w', encoding='utf-8').write(ai2)
+        print('patched: skills added to AI instructions')
+    else:
+        print('WARNING: Memory.promptText not found in AiClient.kt')
+
 rep('AiClient.kt',
     '[[ACTION {"type":"remember","note":"short preference the user asked you to remember"}]]',
     '[[ACTION {"type":"remember","note":"short preference the user asked you to remember"}]]\n'
