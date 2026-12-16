@@ -21,6 +21,8 @@ object Actions {
     fun extract(text: String): Pair<String, JSONObject?> {
         val m = tag.find(text) ?: return text.trim() to null
         val obj = try { JSONObject(m.groupValues[1]) } catch (e: Exception) { null }
+        val mine = if (obj != null) NewActions.tryRun(text, obj) else null
+        if (mine != null) return (text.replace(tag, "").trim() + "\n\n" + mine).trim() to null
         return text.replace(tag, "").trim() to obj
     }
 

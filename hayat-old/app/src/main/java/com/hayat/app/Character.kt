@@ -335,16 +335,16 @@ fun HayatAvatar(female: Boolean, mood: Mood, emotion: Mood, level: Float, modifi
 
     if (files.isEmpty()) {
         // Koi tasveer nahi: sirf naram roshni (cartoon chehra hata diya gaya)
-        Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFF1B0B45), Color(0xFF0B0820)))))
+        Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFF45340B), Color(0xFF131216)))))
         return
     }
 
     val tintTarget = when (emotion) {
-        Mood.SAD -> Color(0x223B82F6)
+        Mood.SAD -> Color(0x229097A1)
         Mood.ANGRY -> Color(0x22EF4444)
         Mood.HAPPY, Mood.LAUGHING -> Color(0x22FBBF24)
-        Mood.BLUSHING -> Color(0x22F472B6)
-        Mood.SURPRISED -> Color(0x22A78BFA)
+        Mood.BLUSHING -> Color(0x22F4CD72)
+        Mood.SURPRISED -> Color(0x22F8D88D)
         else -> Color.Transparent
     }
     val tint by animateColorAsState(tintTarget, tween(500), label = "emotionTint")

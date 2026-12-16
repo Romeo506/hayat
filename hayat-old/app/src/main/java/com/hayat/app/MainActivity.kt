@@ -857,16 +857,16 @@ class MainActivity : ComponentActivity() {
                 val r = size.minDimension / 2f
                 val c = center
                 val glow = if (listening) 0.35f + 0.4f * pulse else 0.16f + 0.18f * pulse
-                drawCircle(Color(0xFFD946EF).copy(alpha = glow), r)
+                drawCircle(Color(0xFFEFBC46).copy(alpha = glow), r)
                 rotate(spin, c) {
                     drawCircle(
                         Brush.sweepGradient(
-                            listOf(Color(0xFFD946EF), Color(0xFF22D3EE), Color(0xFF6366F1), Color(0xFFD946EF)), c
+                            listOf(Color(0xFFEFBC46), Color(0xFF7E8F92), Color(0xFFA3A3B1), Color(0xFFEFBC46)), c
                         ),
                         r * (0.80f + 0.05f * pulse), c
                     )
                 }
-                drawCircle(Color(0xFF14103A).copy(alpha = 0.55f), r * 0.64f, c)
+                drawCircle(Color(0xFF232228).copy(alpha = 0.55f), r * 0.64f, c)
                 val u = r
                 val white = Color.White
                 if (hasText) {
@@ -1001,7 +1001,7 @@ class MainActivity : ComponentActivity() {
                     append(text.substring(last, mm.range.first))
                     val raw = mm.value.trimEnd('.', ',', ';', ')', '!', '?', '،', '۔', ':')
                     pushStringAnnotation("URL", raw)
-                    withStyle(SpanStyle(color = Color(0xFF5EEAD4), textDecoration = TextDecoration.Underline)) { append(raw) }
+                    withStyle(SpanStyle(color = Color(0xFF9DABA9), textDecoration = TextDecoration.Underline)) { append(raw) }
                     pop()
                     append(mm.value.substring(raw.length))
                     last = mm.range.last + 1
@@ -1257,7 +1257,7 @@ class MainActivity : ComponentActivity() {
                         .background(Color.Black.copy(alpha = 0.55f)).padding(10.dp)
                 ) {
                     Text(
-                        code, color = Color(0xFFBAE6FD), fontSize = 13.sp,
+                        code, color = Color(0xFFD9DCDE), fontSize = 13.sp,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                         modifier = Modifier.horizontalScroll(rememberScrollState())
                     )

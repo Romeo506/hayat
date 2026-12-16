@@ -168,7 +168,7 @@ class HayatService : Service() {
             maxWidth = dp(240)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                setColor(0xE6151030.toInt())
+                setColor(0xE61E1D23.toInt())
                 cornerRadius = dp(14).toFloat()
             }
         }
@@ -315,8 +315,8 @@ class HayatService : Service() {
         val (colors, label) = when (state) {
             1 -> intArrayOf(0xFFEF4444.toInt(), 0xFFF97316.toInt()) to "■"
             2 -> intArrayOf(0xFFF59E0B.toInt(), 0xFFFDE047.toInt()) to "…"
-            3 -> intArrayOf(0xFF22D3EE.toInt(), 0xFF7C3AED.toInt()) to "🔊"
-            else -> intArrayOf(0xFFD946EF.toInt(), 0xFF22D3EE.toInt()) to "🎤"
+            3 -> intArrayOf(0xFF7E8F92.toInt(), 0xFFEDB73A.toInt()) to "🔊"
+            else -> intArrayOf(0xFFEFBC46.toInt(), 0xFF7E8F92.toInt()) to "🎤"
         }
         v.text = label
         v.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {

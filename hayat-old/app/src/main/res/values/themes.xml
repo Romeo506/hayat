@@ -2,8 +2,8 @@
 <resources>
     <!-- The dark window background doubles as a simple splash screen -->
     <style name="Theme.Hayat" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0A0A1A</item>
-        <item name="android:statusBarColor">#0A0A1A</item>
-        <item name="android:navigationBarColor">#0A0A1A</item>
+        <item name="android:windowBackground">#111113</item>
+        <item name="android:statusBarColor">#111113</item>
+        <item name="android:navigationBarColor">#111113</item>
     </style>
 </resources>
