@@ -26,6 +26,30 @@ jobs:
           git commit -m "Old HAYAT: automatic code edits" || echo "nothing to commit"
           git push || true
 
+      - name: App icon from the uploaded logo (not saved in the repo)
+        run: |
+          sudo apt-get install -y -qq imagemagick
+          SRC=$(ls file_*.png | head -1)
+          RES=hayat-old/app/src/main/res
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"
+          convert "$SRC" -crop 900x620+190+170 +repage -resize 600x /tmp/h.png
+          W=$(identify -format %w /tmp/h.png); H=$(identify -format %h /tmp/h.png)
+          convert -size ${W}x${H} xc:black -fill white -draw "ellipse $((W/2)),$((H/2)) $((W/2-25)),$((H/2-20)) 0,360" -blur 0x28 /tmp/mask.png
+          convert /tmp/h.png /tmp/mask.png -alpha off -compose CopyOpacity -composite /tmp/hm.png
+          convert -size 1080x1080 xc:black /tmp/hm.png -gravity center -composite "$RES/drawable-nodpi/hayat_logo_fg.png"
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            n=${d%%:*}; s=${d##*:}
+            mkdir -p "$RES/mipmap-$n"
+            convert "$RES/drawable-nodpi/hayat_logo_fg.png" -resize ${s}x${s} "$RES/mipmap-$n/ic_launcher.png"
+            cp "$RES/mipmap-$n/ic_launcher.png" "$RES/mipmap-$n/ic_launcher_round.png"
+          done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' \
+            '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">' \
+            '    <background android:drawable="@android:color/black" />' \
+            '    <foreground android:drawable="@drawable/hayat_logo_fg" />' \
+            '</adaptive-icon>' > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
