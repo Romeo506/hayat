@@ -538,8 +538,8 @@ Rules: write contact names exactly as the user said them, in the user's own scri
             "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
         ).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15000
-            readTimeout = 45000
+            connectTimeout = 8000
+            readTimeout = 25000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("x-goog-api-key", key)
@@ -621,8 +621,8 @@ Rules: write contact names exactly as the user said them, in the user's own scri
 
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 8000
-            readTimeout = 30000
+            connectTimeout = 6000
+            readTimeout = 20000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Authorization", "Bearer $key")

@@ -27,7 +27,7 @@ object NeuralVoice {
     private class Item(val text: String, val gen: Int, val fut: Future<File?>)
 
     private val queue = LinkedBlockingQueue<Item>()
-    private val pool = Executors.newFixedThreadPool(2)
+    private val pool = Executors.newFixedThreadPool(3)
     @Volatile private var gen = 0
     @Volatile private var player: MediaPlayer? = null
     @Volatile private var latch: CountDownLatch? = null
@@ -78,7 +78,7 @@ object NeuralVoice {
                     if (it0.gen != gen) continue
                     var ok = false
                     try {
-                        val f = try { it0.fut.get(35, TimeUnit.SECONDS) } catch (_: Exception) { null }
+                        val f = try { it0.fut.get(8, TimeUnit.SECONDS) } catch (_: Exception) { null }
                         if (it0.gen != gen) { f?.delete(); continue }
                         if (f != null && f.exists()) {
                             ok = play(f, it0.gen)
@@ -198,7 +198,7 @@ object NeuralVoice {
         val voice = if (female) "nova" else "onyx"
         val url = "https://text.pollinations.ai/" + URLEncoder.encode(text, "UTF-8").replace("+", "%20") +
             "?model=openai-audio&voice=" + voice
-        val b = http(url, null, 30000) ?: return null
+        val b = http(url, null, 15000) ?: return null
         // Jawab audio hona chahiye (mp3 "ID3" ya 0xFF frame), warna error ka text hai
         val isAudio = b.size > 2000 && ((b[0] == 0xFF.toByte() && (b[1].toInt() and 0xE0) == 0xE0) ||
             (b[0] == 'I'.code.toByte() && b[1] == 'D'.code.toByte() && b[2] == '3'.code.toByte()))
@@ -216,9 +216,9 @@ object NeuralVoice {
                 .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                     .put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)))))
             .toString()
-        val order = (listOfNotNull(geminiModelOk) + geminiModels).distinct()
+        val order = (listOfNotNull(geminiModelOk) + geminiModels).distinct().take(2)
         for (m in order) {
-            val r = http("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$key", body, 30000) ?: continue
+            val r = http("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$key", body, 15000) ?: continue
             try {
                 val data = JSONObject(String(r)).getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
