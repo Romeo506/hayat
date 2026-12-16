@@ -918,7 +918,7 @@ object Brain {
 
     fun persist() { try { Memory.saveChat(app, messages.toList()) } catch (_: Exception) {} }
 
-    private fun reply(text0: String) {
+    fun reply(text0: String) {
         val text = gendered(text0)
         messages.add(Msg("assistant", text))
         persist()

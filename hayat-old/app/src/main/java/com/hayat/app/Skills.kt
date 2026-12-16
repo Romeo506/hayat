@@ -200,7 +200,7 @@ object NewActions {
         null
     }
 
-    private val types = setOf("skill_add", "skill_save", "skill_remove", "skill_list", "skills_open", "preview_html")
+    private val types = setOf("skill_add", "skill_save", "skill_remove", "skill_list", "skills_open", "preview_html", "tool", "connections_open")
 
     /** Returns a short message if this was one of the new actions, otherwise null. */
     fun tryRun(text: String, obj: JSONObject): String? {
@@ -212,6 +212,11 @@ object NewActions {
                 "skill_add" -> Skills.add(c, obj.optString("url"))
                 "skill_remove" -> Skills.remove(c, obj.optString("name"))
                 "skill_list" -> Skills.list(c)
+                "tool" -> ToolEngine.start(c, obj)
+                "connections_open" -> {
+                    c.startActivity(Intent(c, ConnectionsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Connections ka screen khol diya."
+                }
                 "skills_open" -> {
                     c.startActivity(Intent(c, SkillsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     "Skills ka screen khol diya."
