@@ -148,6 +148,7 @@ object AiClient {
         // Skip live-model discovery on the critical path to reduce first-token latency.
         val out = LinkedHashSet<String>()
         Store.model(c).takeIf { it.isNotBlank() }?.let { out.add(it) }
+        out.add("gemini-3.5-flash-lite")
         out.add("gemini-2.5-flash-lite")
         out.add("gemini-2.5-flash")
         out.add("gemini-2.0-flash")
