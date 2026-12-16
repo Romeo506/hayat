@@ -82,6 +82,7 @@
     <activity android:name=".HtmlPreview" android:exported="false" />
         <activity android:name=".SkillsActivity" android:exported="false" />
         <activity android:name=".ConnectionsActivity" android:exported="false" />
+        <activity android:name=".TasksActivity" android:exported="false" />
     <activity android:name=".HtmlPreview" android:exported="false" />
     </application>
 </manifest>

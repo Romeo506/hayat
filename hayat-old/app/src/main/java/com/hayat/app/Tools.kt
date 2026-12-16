@@ -81,8 +81,13 @@ object Http {
         val code = cn.responseCode
         val text = (if (code in 200..299) cn.inputStream else cn.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { r ->
             val b = CharArray(250_000)
-            val n = r.read(b)
-            if (n < 0) "" else String(b, 0, n)
+            var n = 0
+            while (n < b.size) {
+                val k = r.read(b, n, b.size - n)
+                if (k < 0) break
+                n += k
+            }
+            String(b, 0, n)
         }.orEmpty()
         cn.disconnect()
         return code to text
@@ -95,7 +100,8 @@ object GitHubAdapter {
         Fn("whoami", ""), Fn("list_repos", ""), Fn("list_dir", "repo,path,ref"), Fn("read_file", "repo,path,ref"),
         Fn("list_issues", "repo,state"), Fn("get_issue", "repo,number"), Fn("search_code", "query,repo"),
         Fn("create_issue", "repo,title,body", true), Fn("create_branch", "repo,branch,from", true),
-        Fn("write_file", "repo,path,content,message,branch", true)
+        Fn("write_file", "repo,path,content,message,branch", true),
+        Fn("ci_status", "repo,branch")
     )
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -222,6 +228,7 @@ object GitHubAdapter {
                 val t = api(c, "/repos/$r/contents/$path", "PUT", body)
                 if (t.startsWith("GitHub")) t else "File likh di (branch $branch)."
             }
+            "ci_status" -> CiTools.status(c, repo(c, a.optString("repo")), a.optString("branch"))
             else -> "Ye function nahi hai: $fn"
         }
     }
@@ -316,6 +323,7 @@ object ToolEngine {
     /** Short list of the tools that are really connected, for the AI. */
     fun promptText(c: Context): String {
         Shortcuts.ensure(c)
+        TaskEngine.boot(c)
         val sb = StringBuilder()
         if (Vault.has(c, "github")) sb.append("- github: ").append(GitHubAdapter.fns.joinToString("; ") {
             it.name + "(" + it.args + ")" + if (it.write) " WRITE" else ""
@@ -382,7 +390,7 @@ object Shortcuts {
             fun mk(id: String, label: String, cls: Class<*>) = ShortcutInfo.Builder(c, id)
                 .setShortLabel(label)
                 .setIntent(Intent(c, cls).setAction(Intent.ACTION_VIEW)).build()
-            sm.dynamicShortcuts = listOf(mk("skills", "Skills", SkillsActivity::class.java), mk("conn", "Connections", ConnectionsActivity::class.java))
+            sm.dynamicShortcuts = listOf(mk("skills", "Skills", SkillsActivity::class.java), mk("conn", "Connections", ConnectionsActivity::class.java), mk("tasks", "Tasks", TasksActivity::class.java))
         } catch (_: Exception) {
         }
     }
