@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'hayat-old/**'
+      - 'hayat-patches/**'
       - '.github/workflows/build-old.yml'
 
 permissions:
@@ -16,24 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Small code fixes (safe to run again)
+      - name: Apply small code edits and save them in the repo
         run: |
-          python3 - <<'PY'
-          p = 'hayat-old/app/src/main/java/com/hayat/app/AiClient.kt'
-          s = open(p, encoding='utf-8').read()
-          old = '        out.add("gemini-2.5-flash-lite")\n'
-          assert old in s, 'gemini line not found'
-          if 'gemini-3.5-flash-lite' not in s:
-              s = s.replace(old, '        out.add("gemini-3.5-flash-lite")\n' + old, 1)
-              open(p, 'w', encoding='utf-8').write(s)
-              print('patched AiClient.kt')
-          else:
-              print('already patched')
-          PY
+          python3 hayat-patches/apply.py
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add hayat-old
-          git commit -m "Old HAYAT: add current Gemini model name" || echo "nothing to commit"
+          git commit -m "Old HAYAT: automatic code edits" || echo "nothing to commit"
           git push || true
 
       - uses: actions/setup-java@v4
