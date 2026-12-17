@@ -224,11 +224,6 @@ object NewActions {
                     c.startActivity(Intent(c, TasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     "Tasks ka screen khol diya."
                 }
-                "tool" -> ToolEngine.start(c, obj)
-                "connections_open" -> {
-                    c.startActivity(Intent(c, ConnectionsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    "Connections ka screen khol diya."
-                }
                 "skills_open" -> {
                     c.startActivity(Intent(c, SkillsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     "Skills ka screen khol diya."
