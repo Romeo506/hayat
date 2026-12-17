@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Code Studio</title>
+<style>
+:root{--bg:#0b0b0c;--panel:#141416;--panel2:#1a1a1d;--line:#26262b;--text:#ededf0;--dim:#8e8e98;--gold:#d4a64a;--gold2:#f1d38f;--ok:#58c68a;--bad:#e5645b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.back{width:36px;height:36px;border-radius:12px;background:var(--panel);display:grid;place-items:center;font-size:18px}
+.title{flex:1;min-width:0}
+.title b{display:block;font-size:17px;letter-spacing:.2px}
+.title span{font-size:12px;color:var(--dim)}
+.pill{font-size:11.5px;padding:5px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.pill.on{color:var(--gold2);border-color:#4a3c1f}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.tab{padding:7px 14px;border-radius:10px;color:var(--dim);white-space:nowrap}
+.tab.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
+.ico{padding:7px 10px;border-radius:10px;color:var(--dim);white-space:nowrap}
+.ico.on{color:var(--gold2)}
+.ico:active,.tab:active{transform:scale(.96)}
+#stage{position:relative;flex:1;min-height:0;background:#0e0e10;overflow:hidden}
+#frame{position:absolute;top:0;left:0;border:0;background:#fff;transform-origin:0 0;border-radius:0}
+#code{position:absolute;inset:0;margin:0;padding:14px;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfcfd6;white-space:pre-wrap;word-break:break-word;display:none;background:#0e0e10}
+#empty{position:absolute;inset:0;overflow:auto;padding:22px 16px 10px}
+#empty h1{margin:6px 0 4px;font-size:26px;line-height:1.15;font-weight:700}
+#empty h1 em{font-style:normal;color:var(--gold)}
+#empty p{margin:0 0 18px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{text-align:left;padding:14px;border-radius:16px;background:var(--panel);border:1px solid var(--line);transition:.15s}
+.card:active{transform:scale(.98);border-color:#4a3c1f}
+.card i{font-style:normal;font-size:22px;display:block;margin-bottom:8px}
+.card b{display:block;font-size:14px;margin-bottom:2px}
+.card span{font-size:12px;color:var(--dim)}
+#busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(11,11,12,.78);backdrop-filter:blur(6px)}
+.ring{width:46px;height:46px;border-radius:50%;border:3px solid #2c2c31;border-top-color:var(--gold);animation:spin 0.9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#busy small{color:var(--dim);max-width:260px;text-align:center}
+#busy button{padding:8px 16px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--dim);font-size:12.5px}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:130px;min-height:46px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;outline:none}
+textarea:focus{border-color:#5a4824}
+.send{width:46px;height:46px;border-radius:16px;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1a1408;font-size:20px;font-weight:700;display:grid;place-items:center;flex:none}
+.send:disabled{opacity:.4}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#232327;border:1px solid var(--line);padding:9px 14px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;max-width:88%}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="back" onclick="Studio.close()" aria-label="Back">&#8249;</button>
+    <div class="title"><b>Code Studio</b><span id="sub">Premium websites, games aur tools</span></div>
+    <div class="pill" id="pill">...</div>
+  </header>
+  <div class="bar" id="bar">
+    <button class="tab on" id="tPrev" onclick="tab('preview')">Preview</button>
+    <button class="tab" id="tCode" onclick="tab('code')">Code</button>
+    <span class="sep"></span>
+    <button class="ico on" data-d="phone" onclick="dev('phone')">Phone</button>
+    <button class="ico" data-d="tablet" onclick="dev('tablet')">Tablet</button>
+    <button class="ico" data-d="desktop" onclick="dev('desktop')">Desktop</button>
+    <span class="sep"></span>
+    <span id="vers" style="display:flex;gap:6px"></span>
+    <button class="ico" onclick="run()">&#9654; Poori screen</button>
+    <button class="ico" onclick="dl()">&#8681; Download</button>
+    <button class="ico" onclick="cp()">&#10064; Copy</button>
+  </div>
+  <div id="stage">
+    <iframe id="frame" sandbox="allow-scripts allow-forms allow-modals allow-popups" style="display:none"></iframe>
+    <pre id="code"></pre>
+    <div id="empty">
+      <h1>Kya <em>banana</em> hai?</h1>
+      <p>Neeche likhein ya ek shuruaat chunein. Code live likha jata hai, phir seedha chal kar dikhta hai.</p>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div id="busy"><div class="ring"></div><small id="busyTxt">Likh rahi hoon...</small><button onclick="stopGen()">Roko</button></div>
+  </div>
+  <footer>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <textarea id="ta" rows="1" placeholder="Jo banana hai wo likhein..."></textarea>
+      <button class="send" id="send" onclick="send()" aria-label="Generate">&#10148;</button>
+    </div>
+  </footer>
+</div>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const T=[
+ {i:'\u{1F680}',t:'Startup landing page',s:'Hero, features, pricing, FAQ',p:'A premium landing page for a modern productivity app called Flowly. Distinctive art direction, hero with an animated product mockup built in CSS, feature sections, testimonials, three pricing plans with a monthly/yearly toggle, FAQ accordion and a strong footer.'},
+ {i:'\u{1F3AE}',t:'Gaming store',s:'Accounts, packs, top-ups',p:'A bold, premium gaming marketplace website for selling game accounts and top-up packs. Filterable catalogue of product cards with rarity badges, a working cart drawer, trust section with guarantees, WhatsApp contact button, reviews and FAQ. Dark, energetic but classy.'},
+ {i:'\u{1F579}',t:'Browser game',s:'Canvas, touch controls',p:'A polished endless runner game on canvas with parallax background, particle effects, touch (tap to jump) and keyboard controls, score and high score, increasing difficulty, game over screen with restart.'},
+ {i:'\u{1F4CA}',t:'Dashboard',s:'Charts, tables, filters',p:'A beautiful analytics dashboard with sidebar, KPI cards, line and bar charts drawn with inline SVG/canvas (no libraries), a sortable searchable table and a light/dark switch. Realistic sample data.'},
+ {i:'\u{1F4BC}',t:'Portfolio',s:'Designer / developer',p:'A standout personal portfolio for a mobile app developer: cinematic hero, project case-study cards with hover reveal, skills section with animated meters, timeline, contact form with validation.'},
+ {i:'\u{1F37D}',t:'Restaurant',s:'Menu, booking, gallery',p:'An elegant restaurant website with a warm editorial look: hero, tabbed menu with prices, chef story, table-booking form with date and time validation, gallery made with CSS art, opening hours and map block.'}
+];
+const CH=['Landing page','Portfolio','Online shop','Dashboard','Game','Calculator','Quiz app','Todo app'];
+let versions=[],cur=-1,busy=false,buf='',device='phone',tabName='preview';
+
+function toast(m){const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2200)}
+function init(){
+ $('grid').innerHTML=T.map((x,i)=>`<button class="card" onclick="pick(${i})"><i>${x.i}</i><b>${x.t}</b><span>${x.s}</span></button>`).join('');
+ $('chips').innerHTML=CH.map(c=>`<button class="chip" onclick="chip('${c}')">${c}</button>`).join('');
+ const k=Studio.hasKey();const p=$('pill');p.textContent=k?'Gemini tayyar':'Key chahiye';p.className='pill'+(k?' on':'');
+ window.addEventListener('resize',fit);
+ $('ta').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(130,e.target.scrollHeight)+'px'});
+}
+function pick(i){$('ta').value=T[i].p;send()}
+function chip(c){const t=$('ta');t.value=(versions.length?'Add a section: ':'Build a premium ')+c+(versions.length?'':' with a distinctive design. ');t.focus()}
+function tab(n){tabName=n;$('tPrev').classList.toggle('on',n==='preview');$('tCode').classList.toggle('on',n==='code');view()}
+function dev(d){device=d;document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',b.dataset.d===d));fit()}
+function view(){
+ const has=cur>=0;
+ $('empty').style.display=(!has&&!busy&&!buf)?'block':'none';
+ $('frame').style.display=(has&&tabName==='preview'&&!busy)?'block':'none';
+ $('code').style.display=((has||busy||buf)&&(tabName==='code'||busy))?'block':'none';
+ if(has&&tabName==='code'&&!busy)$('code').textContent=versions[cur].html;
+ fit();
+}
+function fit(){
+ const st=$('stage'),f=$('frame');const w=st.clientWidth,h=st.clientHeight;
+ const dw={phone:390,tablet:820,desktop:1280}[device];const s=Math.min(w/dw,device==='phone'?1.25:1);
+ f.style.width=dw+'px';f.style.height=(h/s)+'px';f.style.transform='scale('+s+')';f.style.left=Math.max(0,(w-dw*s)/2)+'px';
+}
+function renderVers(){
+ $('vers').innerHTML=versions.map((v,i)=>`<button class="ico ${i===cur?'on':''}" onclick="ver(${i})">v${i+1}</button>`).join('');
+}
+function ver(i){cur=i;$('frame').srcdoc=versions[i].html;renderVers();tab('preview')}
+function extract(t){
+ let m=t.match(/```html\s*([\s\S]*?)```/i);let h=m?m[1]:t;
+ const i=h.search(/<!doctype html|<html/i);if(i<0)return '';h=h.slice(i);
+ const j=h.lastIndexOf('</html>');if(j>0)h=h.slice(0,j+7);return h.trim();
+}
+function send(){
+ const p=$('ta').value.trim();if(!p||busy)return;
+ if(!Studio.hasKey()){toast('Setup mein Gemini key daalein');return}
+ busy=true;buf='';$('code').textContent='';$('busy').style.display='flex';
+ $('busyTxt').textContent=versions.length?'Badlaav kar rahi hoon...':'Design soch kar code likh rahi hoon...';
+ $('send').disabled=true;view();tabName='code';
+ Studio.generate(p,versions.length?versions[cur].html:'');
+ $('ta').value='';$('ta').style.height='auto';
+}
+window.onChunk=t=>{buf+=t;const c=$('code');c.style.display='block';c.textContent=buf;c.scrollTop=c.scrollHeight;$('busyTxt').textContent=Math.round(buf.length/100)/10+'k harf likhe gaye...'};
+window.onDone=err=>{
+ busy=false;$('busy').style.display='none';$('send').disabled=false;
+ const html=extract(buf);
+ if(html&&html.length>200){
+  versions.push({html});cur=versions.length-1;$('frame').srcdoc=html;renderVers();tab('preview');
+  if(err)toast('Adhoora ho sakta hai: '+err.slice(0,60));
+ }else{view();toast(err?err.slice(0,120):'Code nahi mila, dobara koshish karein')}
+};
+function stopGen(){Studio.stop()}
+function run(){if(cur<0)return toast('Pehle kuch banayein');Studio.fullscreen(versions[cur].html)}
+function dl(){if(cur<0)return toast('Pehle kuch banayein');Studio.save(versions[cur].html)}
+function cp(){if(cur<0)return toast('Pehle kuch banayein');Studio.copy(versions[cur].html)}
+init();view();
+</script>
+</body>
+</html>
