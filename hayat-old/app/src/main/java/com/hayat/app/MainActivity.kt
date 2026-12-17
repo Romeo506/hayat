@@ -704,6 +704,10 @@ class MainActivity : ComponentActivity() {
                                     text = { Text("🧹  Chat saaf karo") },
                                     onClick = { plus = false; Brain.clearChat() }
                                 )
+                                DropdownMenuItem(text = { Text("💻  Code Studio") }, onClick = { plus = false; Entry.open("code") })
+                                DropdownMenuItem(text = { Text("🧩  Skills") }, onClick = { plus = false; Entry.open("skills") })
+                                DropdownMenuItem(text = { Text("🔗  Connections") }, onClick = { plus = false; Entry.open("connections") })
+                                DropdownMenuItem(text = { Text("📋  Tasks (agents)") }, onClick = { plus = false; Entry.open("tasks") })
                             }
                         }
                         Spacer(Modifier.width(6.dp))

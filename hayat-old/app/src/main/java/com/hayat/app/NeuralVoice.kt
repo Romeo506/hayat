@@ -146,7 +146,7 @@ object NeuralVoice {
             if (f != null) return f
         }
         // Hindi/Urdu jaisi zubaan ke liye ek aur muft, achi awaaz (ladki ke liye khaas taur par)
-        if (female && System.currentTimeMillis() >= seBlockedUntil) {
+        if (false && female && System.currentTimeMillis() >= seBlockedUntil) {
             val f = streamElementsTts(clean, dir)
             if (f != null) return f
             seBlockedUntil = System.currentTimeMillis() + 2 * 60_000L
@@ -208,7 +208,7 @@ object NeuralVoice {
 
     private fun geminiTts(key: String, text: String, female: Boolean, dir: File): File? {
         val voice = if (female) "Leda" else "Puck"
-        val prompt = "Say this in a warm, natural, friendly voice like a close friend speaking Urdu/Hindi conversationally: $text"
+        val prompt = (if (female) "Speak like a young, bubbly Pakistani girl influencer chatting with her followers: energetic, expressive, a smile in the voice, natural Urdu-Hindi conversational rhythm, lively pace, soft laughs where natural. Say: " else "Say this in a warm, natural, friendly voice like a close friend speaking Urdu/Hindi conversationally: ") + text
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject()

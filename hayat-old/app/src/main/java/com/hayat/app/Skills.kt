@@ -214,6 +214,11 @@ object NewActions {
                 "skill_add" -> Skills.add(c, obj.optString("url"))
                 "skill_remove" -> Skills.remove(c, obj.optString("name"))
                 "skill_list" -> Skills.list(c)
+                "tool" -> ToolEngine.start(c, obj)
+                "connections_open" -> {
+                    c.startActivity(Intent(c, ConnectionsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Connections ka screen khol diya."
+                }
                 "task_start" -> TaskEngine.start(c, obj.optString("goal"))
                 "tasks_open" -> {
                     c.startActivity(Intent(c, TasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

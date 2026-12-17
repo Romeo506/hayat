@@ -213,7 +213,8 @@ PHONE ACTIONS: the app performs these directly, so you never need to ask the use
 [[ACTION {"type":"skill_add","url":"https://github.com/owner/repo"}]]   (installs a text skill from a GitHub link; a skill only changes how you answer)
 [[ACTION {"type":"skill_remove","name":"skill name"}]]
 [[ACTION {"type":"skill_list"}]]
-[[ACTION {"type":"skills_open"}]]   (opens the Skills screen where the user can add, switch off or delete skills)
+[[ACTION {"type":"skills_open"}]]
+[[ACTION {"type":"connections_open"}]]   (opens the Connections screen where the user connects GitHub or their own API)   (opens the Skills screen where the user can add, switch off or delete skills)
 [[ACTION {"type":"skill_save","name":"short skill name"}]]   (when the user asks you to make a skill: first write the whole skill in ONE code block that starts with ```skill and begins with name: and description: lines, then clear instructions; the app saves it)
 [[ACTION {"type":"preview_html"}]]   (first write the whole page in ONE html code block in the same reply; the app then runs it so the user can test it and download it. Use this for websites, games and small tools)
 [[ACTION {"type":"skill_add","url":"https://github.com/owner/repo"}]]   (installs a text skill from a GitHub link; a skill only changes how you answer)
