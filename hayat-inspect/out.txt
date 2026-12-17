@@ -1,158 +1,160 @@
-=== MENU (Chat saaf karo)
-690-                                )
-691-                                DropdownMenuItem(
-692-                                    text = { Text("📷  Camera se dikhao") },
-693-                                    onClick = {
-694-                                        plus = false
-695-                                        if (has(Manifest.permission.CAMERA)) showCamera = true
-696-                                        else extraPerms.launch(arrayOf(Manifest.permission.CAMERA))
-697-                                    }
-698-                                )
-699-                                DropdownMenuItem(
-700-                                    text = { Text(if (on) "🔎  Deep research ✓" else "🔎  Deep research") },
-701-                                    onClick = { plus = false; Brain.researchMode = !Brain.researchMode }
-702-                                )
-703-                                DropdownMenuItem(
-704:                                    text = { Text("🧹  Chat saaf karo") },
-705-                                    onClick = { plus = false; Brain.clearChat() }
-706-                                )
-707-                            }
-708-                        }
-709-                        Spacer(Modifier.width(6.dp))
-710-                        Box(
-=== ELEVEN
-=== TOKEN LIMITS
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:249:    private fun pollOne(msgs: JSONArray, maxTokens: Int, model: String, timeoutMs: Int): Result {
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:251:            val body = JSONObject().put("model", model).put("messages", msgs).put("max_tokens", maxTokens).put("private", 
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:267:    private fun freeChatRace(msgs: JSONArray, maxTokens: Int, models: List<String>, timeoutMs: Int): Result {
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:271:            for (m in models) cs.submit(java.util.concurrent.Callable { pollOne(msgs, maxTokens, m, timeoutMs) })
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:286:        system: String, turns: List<Pair<String, String>>, maxTokens: Int,
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:307:                val r = pollOne(msgs, maxTokens, m, maxOf(timeoutMs, 45000))
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:314:        var r = freeChatRace(msgs, maxTokens, models, timeoutMs)
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:318:            if (!cancelled) r = freeChatRace(msgs, maxTokens, models, timeoutMs)
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:539:        val genCfg = JSONObject().put("maxOutputTokens", 1024)
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:639:            .put("max_tokens", if (sysOverride != null) 2200 else if (model.contains("gpt-oss")) 1200 else 600)
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:859:            .put("generationConfig", JSONObject().put("maxOutputTokens", 2500))
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:902:            .put("max_tokens", 2000)
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:1167:                .put("generationConfig", JSONObject().put("maxOutputTokens", 3000))
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:1313:                    .put("generationConfig", JSONObject().put("maxOutputTokens", 700))
-hayat-old/app/src/main/java/com/hayat/app/AiClient.kt:1334:                val body = JSONObject().put("model", model).put("max_tokens", 400)
-=== STORE FUNS
-18:    private fun prefs(c: Context): SharedPreferences {
-37:    fun apiKey(c: Context): String =
-39:    fun setApiKey(c: Context, v: String) { prefs(c).edit().putString("api_key", v).apply() }
-41:    fun groqKey(c: Context): String =
-45:    fun saveDetectedKey(c: Context, raw: String): String? {
-55:    fun setGroqKey(c: Context, v: String) { prefs(c).edit().putString("groq_key", v).apply() }
-57:    fun openRouterKey(c: Context): String = prefs(c).getString("or_key", "") ?: ""
-58:    fun setOpenRouterKey(c: Context, v: String) { prefs(c).edit().putString("or_key", v).apply() }
-61:    fun openRouterModel(c: Context): String {
-66:    fun setOpenRouterModel(c: Context, v: String) { prefs(c).edit().putString("or_model", v).apply() }
-68:    fun waBusiness(c: Context): Boolean = prefs(c).getBoolean("wa_business", false)
-69:    fun setWaBusiness(c: Context, v: Boolean) { prefs(c).edit().putBoolean("wa_business", v).apply() }
-71:    fun lastCall(c: Context): String = prefs(c).getString("last_call", "") ?: ""
-72:    fun setLastCall(c: Context, v: String) { prefs(c).edit().putString("last_call", v).apply() }
-75:    fun groqModel(c: Context): String {
-80:    fun setGroqModel(c: Context, v: String) { prefs(c).edit().putString("groq_model", v).apply() }
-82:    fun cerebrasKey(c: Context): String = prefs(c).getString("cer_key", "") ?: ""
-83:    fun setCerebrasKey(c: Context, v: String) { prefs(c).edit().putString("cer_key", v).apply() }
-84:    fun cerebrasModel(c: Context): String {
-88:    fun setCerebrasModel(c: Context, v: String) { prefs(c).edit().putString("cer_model", v).apply() }
-90:    fun hasAnyKey(c: Context): Boolean =
-94:    fun cachedReport(c: Context, topic: String): String? {
-103:    fun putReport(c: Context, topic: String, report: String) {
-124:    fun model(c: Context): String {
-132:    fun setModel(c: Context, v: String) { prefs(c).edit().putString("model", v).apply() }
-134:    fun wake(c: Context): Boolean = prefs(c).getBoolean("wake", true)
-135:    fun setWake(c: Context, v: Boolean) { prefs(c).edit().putBoolean("wake", v).apply() }
-138:    fun directSend(c: Context): Boolean = prefs(c).getBoolean("direct_send", true)
-139:    fun setDirectSend(c: Context, v: Boolean) { prefs(c).edit().putBoolean("direct_send", v).apply() }
-141:    fun urduScript(c: Context): Boolean = prefs(c).getBoolean("urdu_script", false)
-142:    fun setUrduScript(c: Context, v: Boolean) { prefs(c).edit().putBoolean("urdu_script", v).apply() }
-150:    fun sttLangRaw(c: Context): String = prefs(c).getString("stt_lang", "en-IN") ?: "en-IN"
-151:    fun sttLang(c: Context): String {
-155:    fun setSttLang(c: Context, v: String) { prefs(c).edit().putString("stt_lang", v).apply() }
-162:    fun ttsLocale(c: Context): Locale {
-169:    fun themeIdx(c: Context): Int = prefs(c).getInt("theme_idx", 0)
-170:    fun setThemeIdx(c: Context, v: Int) { prefs(c).edit().putInt("theme_idx", v).apply() }
-173:    fun gender(c: Context): String = prefs(c).getString("gender", "f") ?: "f"
-174:    fun setGender(c: Context, v: String) { prefs(c).edit().putString("gender", v).apply() }
-175:    fun female(c: Context): Boolean = gender(c) != "m"
-178:    fun friend(c: Context): Boolean = prefs(c).getBoolean("friend", true)
-179:    fun setFriend(c: Context, v: Boolean) { prefs(c).edit().putBoolean("friend", v).apply() }
-181:    private fun voiceKey(c: Context): String = if (female(c)) "voice_idx" else "voice_idx_m"
-182:    fun voiceIdx(c: Context): Int = prefs(c).getInt(voiceKey(c), 0)
-183:    fun setVoiceIdx(c: Context, v: Int) { prefs(c).edit().putInt(voiceKey(c), v).apply() }
-185:    fun memories(c: Context): List<String> =
-188:    fun addMemory(c: Context, note: String) {
-193:    fun clearMemories(c: Context) { prefs(c).edit().remove("memories").apply() }
-195:    fun removeMemoryAt(c: Context, index: Int) {
-203:    fun emergencyContact(c: Context): String = prefs(c).getString("emergency_contact", "") ?: ""
-204:    fun setEmergencyContact(c: Context, v: String) { prefs(c).edit().putString("emergency_contact", v.trim()).apply() }
-207:    fun getStr(c: Context, k: String, d: String = ""): String = prefs(c).getString(k, d) ?: d
-208:    fun putStr(c: Context, k: String, v: String) { prefs(c).edit().putString(k, v).apply() }
-209:    fun getBool(c: Context, k: String, d: Boolean): Boolean = prefs(c).getBoolean(k, d)
-210:    fun putBool(c: Context, k: String, v: Boolean) { prefs(c).edit().putBoolean(k, v).apply() }
-211:    fun getLong(c: Context, k: String, d: Long = 0L): Long = prefs(c).getLong(k, d)
-212:    fun putLong(c: Context, k: String, v: Long) { prefs(c).edit().putLong(k, v).apply() }
-215:    fun naturalVoice(c: Context): Boolean = getBool(c, "natural_voice", true)
-216:    fun setNaturalVoice(c: Context, v: Boolean) = putBool(c, "natural_voice", v)
-219:    fun lockOn(c: Context): Boolean = getBool(c, "lock_on", false)
-220:    fun setLockOn(c: Context, v: Boolean) = putBool(c, "lock_on", v)
-221:    fun blockShots(c: Context): Boolean = getBool(c, "block_shots", false)
-222:    fun setBlockShots(c: Context, v: Boolean) = putBool(c, "block_shots", v)
-=== CHARACTER FUNS
-73:        fun fromName(name: String): Mood {
-84:object CharacterPack {
-92:    fun dir(c: Context, female: Boolean): File =
-95:    private fun userFiles(c: Context, female: Boolean): List<File> =
-98:    private fun defaultDir(c: Context, female: Boolean): File =
-102:    private fun all(c: Context, female: Boolean): List<File> {
-108:    /** App ke andar rakhi hui tasveeren (assets) ko ek baar copy karta hai. Background thread se bulayein. */
-109:    fun ensureDefaults(c: Context) {
-117:                val names = c.assets.list("characters/$g") ?: emptyArray()
-119:                    c.assets.open("characters/$g/$n").use { ins -> File(d, n).outputStream().use { o -> ins.copyTo(o) } }
-129:    fun ensureUserIdle(c: Context, female: Boolean) {
-142:    fun setIdle(c: Context, female: Boolean, bytes: ByteArray, mime: String): Boolean {
-157:    fun referenceFile(c: Context, female: Boolean): File? = pick(c, female, Mood.IDLE).firstOrNull()
-159:    fun addBytes(c: Context, female: Boolean, mood: Mood, bytes: ByteArray, mime: String): Boolean {
-173:    fun isVideo(f: File): Boolean = f.extension.lowercase() in videoExt
-175:    fun count(c: Context, female: Boolean): Int = userFiles(c, female).size
-178:    fun pick(c: Context, female: Boolean, vararg moods: Mood): List<File> {
-190:    fun import(c: Context, female: Boolean, uri: Uri, displayName: String): Boolean {
-204:    fun importZip(c: Context, female: Boolean, ins: java.io.InputStream): Int {
-232:    fun importUrl(c: Context, female: Boolean, url: String): Int {
-257:    private fun importStream(c: Context, female: Boolean, ins: java.io.InputStream, displayName: String): Boolean {
-272:    fun clear(c: Context, female: Boolean) {
-279:    fun bitmap(path: String): ImageBitmap? {
-305:private fun rememberClock(): androidx.compose.runtime.State<Float> {
+=== CHARACTER LINES 40-130
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * HAYAT ka chehra. Do tareeqe:
+ *  1) REALISTIC PACK: aap apni asli (realistic / 8K) tasveeren ya chhoti video clips chunte hain
+ *     (Setup > Character). File ke naam mein mood likha ho: happy, talking, listening, thinking,
+ *     surprised, sad, angry, blushing, laughing, waving, idle. App unhein khud pehchan kar sahi waqt par chalati hai.
+ *  2) Agar pack nahi lagaya to neeche wala built-in animated character (blink, saans, hont, haath) chalta hai.
+ */
+enum class Mood(val key: String, val words: List<String>) {
+    IDLE("idle", listOf("idle", "base", "normal", "neutral", "default")),
+    HAPPY("happy", listOf("happy", "smile", "khush", "joy")),
+    TALKING("talking", listOf("talk", "speak", "bol")),
+    LISTENING("listening", listOf("listen")),
+    THINKING("thinking", listOf("think", "soch")),
+    SURPRISED("surprised", listOf("surpris", "shock", "wow")),
+    SAD("sad", listOf("sad", "udas", "cry")),
+    ANGRY("angry", listOf("angry", "ghussa", "mad")),
+    BLUSHING("blushing", listOf("blush", "shy", "sharm")),
+    LAUGHING("laughing", listOf("laugh", "hans", "lol")),
+    WAVING("waving", listOf("wav", "hello", "bye", "greet"));
+
+    companion object {
+        fun fromName(name: String): Mood {
+            val n = name.lowercase()
+            for (m in values()) {
+                if (m == IDLE) continue
+                if (m.words.any { n.contains(it) }) return m
+            }
+            return IDLE
+        }
+    }
+}
+
+object CharacterPack {
+    /** Pack badalne par UI ko dobara banane ke liye. */
+    var version by mutableIntStateOf(0)
+
+    private val videoExt = setOf("mp4", "webm", "3gp", "mkv", "m4v")
+    private val imageExt = setOf("png", "jpg", "jpeg", "webp")
+    private val cache = LinkedHashMap<String, ImageBitmap>()
+
+    fun dir(c: Context, female: Boolean): File =
+        File(c.filesDir, "characters/" + if (female) "female" else "male")
+
+    private fun userFiles(c: Context, female: Boolean): List<File> =
+        (dir(c, female).listFiles() ?: emptyArray()).filter { it.isFile }.sortedBy { it.name }
+
+    private fun defaultDir(c: Context, female: Boolean): File =
+        File(c.filesDir, "characters_default/" + if (female) "female" else "male")
+
+    /** Aap ki apni files ho to wohi, warna app ke saath aayi hui (aap ki di hui) tasveeren. */
+    private fun all(c: Context, female: Boolean): List<File> {
+        val u = userFiles(c, female)
+        if (u.isNotEmpty()) return u
+        return (defaultDir(c, female).listFiles() ?: emptyArray()).filter { it.isFile }.sortedBy { it.name }
+    }
+
+    /** App ke andar rakhi hui tasveeren (assets) ko ek baar copy karta hai. Background thread se bulayein. */
+    fun ensureDefaults(c: Context) {
+        try {
+            val marker = File(c.filesDir, "characters_default/.v5")
+            if (marker.exists()) return
+            File(c.filesDir, "characters_default").deleteRecursively()
+            for (g in listOf("female", "male")) {
+                val d = File(c.filesDir, "characters_default/$g")
+                d.mkdirs()
+                val names = c.assets.list("characters/$g") ?: emptyArray()
+                for (n in names) {
+                    c.assets.open("characters/$g/$n").use { ins -> File(d, n).outputStream().use { o -> ins.copyTo(o) } }
+                }
+            }
+            marker.parentFile?.mkdirs()
+            marker.writeText("ok")
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Aap ki apni (import / generate ki hui) tasveeron mein idle na ho to maujooda idle copy kar deta hai. */
+    fun ensureUserIdle(c: Context, female: Boolean) {
+        try {
+=== CHARACTER LINES 157-200
+    fun referenceFile(c: Context, female: Boolean): File? = pick(c, female, Mood.IDLE).firstOrNull()
+
+    fun addBytes(c: Context, female: Boolean, mood: Mood, bytes: ByteArray, mime: String): Boolean {
+        return try {
+            ensureUserIdle(c, female)
+            val ext = if (mime.contains("png")) "png" else if (mime.contains("webp")) "webp" else "jpg"
+            val d = dir(c, female)
+            d.mkdirs()
+            File(d, mood.key + "_g" + System.currentTimeMillis() + "." + ext).writeBytes(bytes)
+            version++
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isVideo(f: File): Boolean = f.extension.lowercase() in videoExt
+
+    fun count(c: Context, female: Boolean): Int = userFiles(c, female).size
+
+    /** Pehle jo mood maanga, phir doosre options, phir idle, phir koi bhi file. */
+    fun pick(c: Context, female: Boolean, vararg moods: Mood): List<File> {
+        val files = all(c, female)
+        if (files.isEmpty()) return emptyList()
+        for (m in moods) {
+            val l = files.filter { it.name.startsWith(m.key + "_") }
+            if (l.isNotEmpty()) return l
+        }
+        val idle = files.filter { it.name.startsWith(Mood.IDLE.key + "_") }
+        return if (idle.isNotEmpty()) idle else listOf(files.first())
+    }
+
+    /** Chuni hui file app ke andar copy karta hai. Naam se mood pehchanta hai. */
+    fun import(c: Context, female: Boolean, uri: Uri, displayName: String): Boolean {
+        return try {
+            val ext = displayName.substringAfterLast('.', "").lowercase()
+            if (ext == "zip") {
+                val n = c.contentResolver.openInputStream(uri)?.use { importZip(c, female, it) } ?: 0
+                return n > 0
+            }
+            c.contentResolver.openInputStream(uri)?.use { ins -> importStream(c, female, ins, displayName) } ?: false
+        } catch (_: Exception) {
+            false
+        }
+=== HOW MOOD IS PICKED
+88:    var emotion by mutableStateOf(Mood.IDLE)
+99:            listening -> Mood.LISTENING
+100:            busy -> Mood.THINKING
+101:            speaking -> Mood.TALKING
+102:            else -> Mood.IDLE
+117:        main.postDelayed({ if (emotion == m) emotion = Mood.IDLE }, ms)
+123:            Regex("😂|🤣|haha|hehe|ہاہا|lol|😆").containsMatchIn(t) -> Mood.LAUGHING
+124:            Regex("😢|😔|😞|sorry|afsos|maazrat|معذرت|افسوس|udas|اداس|dukh|دکھ").containsMatchIn(t) -> Mood.SAD
+125:            Regex("😡|😠|ghussa|غصہ").containsMatchIn(t) -> Mood.ANGRY
+126:            Regex("😮|😲|wow|arre|اوہ|واہ|hairan|حیران").containsMatchIn(t) -> Mood.SURPRISED
+127:            Regex("🥺|😳|shukriya|شکریہ|thank").containsMatchIn(t) -> Mood.BLUSHING
+128:            Regex("assalam|salam|hello|سلام|ہیلو").containsMatchIn(t) -> Mood.WAVING
+129:            Regex("😊|😄|😁|🥰|❤|khush|mubarak|shabash|great|zabardast|mast|مبارک|خوش|شاباش|زبردست").containsMatchIn(t) -> Mood.HAPPY
+144:        setEmotion(Mood.WAVING, 3500)
+266:                    setEmotion(Mood.HAPPY, 5000)
+396:        setEmotion(Mood.HAPPY, 3000)
+916:        setEmotion(Mood.HAPPY, 3000)
+1706:                setEmotion(Mood.HAPPY, 3000)
+=== LIPSYNC LEVEL
+318: * emotion = jazba (khush, udas, hairan...). level = awaaz ka zor (0..1).
 321:fun HayatAvatar(female: Boolean, mood: Mood, emotion: Mood, level: Float, modifier: Modifier = Modifier) {
-394:private fun VideoLoop(path: String) {
-403:class HayatVideoView(c: Context) : android.view.TextureView(c), android.view.TextureView.SurfaceTextureListener {
-414:    fun play(p: String) {
-420:    private fun begin() {
-443:    private fun fit() {
-451:    override fun onSurfaceTextureAvailable(surface: android.graphics.SurfaceTexture, width: Int, height: Int) {
-455:    override fun onSurfaceTextureSizeChanged(surface: android.graphics.SurfaceTexture, width: Int, height: Int) {
-459:    override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean {
-465:    override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) {}
-469:object CharacterPrompts {
-484:    fun text(female: Boolean): String {
-502:object ExpressionMaker {
-517:    fun start(c: Context, female: Boolean) {
-=== ASSETS
-hayat-old/app/src/main/assets/characters/male/idle_main.jpg
-hayat-old/app/src/main/assets/characters/male/idle_a_video.mp4
-hayat-old/app/src/main/assets/characters/female/idle_main.jpg
-hayat-old/app/src/main/assets/characters/female/idle_a_video.mp4
-3.6M	hayat-old/app/src/main/assets
-=== VOICE NAMES
-hayat-old/app/src/main/java/com/hayat/app/NeuralVoice.kt:157:    /** StreamElements (muft, bina key, barso se chal raha hai) — Hindi "Aditi" awaaz, Urdu ke bohat qareeb. 
-hayat-old/app/src/main/java/com/hayat/app/NeuralVoice.kt:160:            val url = "https://api.streamelements.com/kappa/v2/speech?voice=Aditi&text=" +
-hayat-old/app/src/main/java/com/hayat/app/NeuralVoice.kt:217:                    .put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)))))
-hayat-old/app/src/main/java/com/hayat/app/Brain.kt:378:    fun voiceNames(): List<String> {
-hayat-old/app/src/main/java/com/hayat/app/MainActivity.kt:1885:                val names = remember { Brain.voiceNames() }
-=== SETUP VOICE LIST
-1831:                    Text("🎙 Awaaz chunein (list se)")
-1889:                    title = { Text("Awaaz chunein") },
-1923:                Text("Hayat ki awaaz", fontWeight = FontWeight.Bold)
+378:                            val s = 1.04f + 0.012f * sin(tt * 1.6f) + level * 0.02f
