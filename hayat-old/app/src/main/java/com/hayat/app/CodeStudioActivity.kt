@@ -29,6 +29,7 @@ object Entry {
                 "code" -> CodeStudioActivity::class.java
                 "skills" -> SkillsActivity::class.java
                 "connections" -> ConnectionsActivity::class.java
+                "research" -> ResearchActivity::class.java
                 else -> TasksActivity::class.java
             }
             c.startActivity(Intent(c, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

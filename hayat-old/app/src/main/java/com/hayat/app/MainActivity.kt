@@ -708,6 +708,7 @@ class MainActivity : ComponentActivity() {
                                 DropdownMenuItem(text = { Text("🧩  Skills") }, onClick = { plus = false; Entry.open("skills") })
                                 DropdownMenuItem(text = { Text("🔗  Connections") }, onClick = { plus = false; Entry.open("connections") })
                                 DropdownMenuItem(text = { Text("📋  Tasks (agents)") }, onClick = { plus = false; Entry.open("tasks") })
+                                DropdownMenuItem(text = { Text("🔎  Research Studio") }, onClick = { plus = false; Entry.open("research") })
                             }
                         }
                         Spacer(Modifier.width(6.dp))
