@@ -6,6 +6,8 @@ on:
     paths:
       - 'hayat-old/**'
       - 'hayat-patches/**'
+      - 'hayat-tools/**'
+      - '*.html'
       - '.github/workflows/build-old.yml'
 
 permissions:
@@ -26,9 +28,14 @@ jobs:
           git commit -m "Old HAYAT: automatic code edits" || echo "nothing to commit"
           git push || true
 
+      - name: Tools for the icon and the character
+        run: sudo apt-get install -y -qq imagemagick ffmpeg
+
+      - name: Character from the reaction videos (not saved in the repo)
+        run: python3 hayat-tools/make_character.py
+
       - name: App icon from the uploaded logo (not saved in the repo)
         run: |
-          sudo apt-get install -y -qq imagemagick
           SRC=$(ls file_*.png | head -1)
           RES=hayat-old/app/src/main/res
           mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi-v26"

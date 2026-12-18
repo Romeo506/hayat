@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Research Studio</title>
+<style>
+:root{--bg:#0b0b0c;--panel:#141416;--panel2:#1a1a1d;--line:#26262b;--text:#ececef;--dim:#8e8e98;--gold:#d4a64a;--gold2:#f1d38f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.back{width:36px;height:36px;border-radius:12px;background:var(--panel);display:grid;place-items:center;font-size:18px}
+.title{flex:1}.title b{display:block;font-size:17px}.title span{font-size:12px;color:var(--dim)}
+.pill{font-size:11.5px;padding:5px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--dim)}
+.pill.on{color:var(--gold2);border-color:#4a3c1f}
+main{flex:1;min-height:0;overflow:auto;padding:16px 16px 20px}
+h1.hero{margin:6px 0 4px;font-size:26px;line-height:1.15}h1.hero em{font-style:normal;color:var(--gold)}
+.sub{color:var(--dim);margin:0 0 16px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{padding:7px 12px;border-radius:9px;color:var(--dim);font-size:13px}
+.seg button.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.ex{display:grid;gap:8px}
+.ex button{text-align:left;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--text)}
+.ex button:active{border-color:#4a3c1f}
+.hist{margin-top:18px}.hist h3{font-size:13px;color:var(--dim);margin:0 0 8px;font-weight:600;letter-spacing:.4px}
+.hist button{display:block;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--line);color:#cfcfd6;font-size:14px}
+#report{display:none}
+#status{display:none;align-items:center;gap:10px;color:var(--dim);margin-bottom:12px;font-size:13.5px}
+.ring{width:16px;height:16px;border-radius:50%;border:2px solid #2c2c31;border-top-color:var(--gold);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#body h1{font-size:22px;line-height:1.2;margin:4px 0 10px}#body h2{font-size:17px;margin:22px 0 6px;color:var(--gold2)}#body h3{font-size:15px;margin:16px 0 4px}
+#body p{margin:8px 0}#body ul,#body ol{padding-left:20px;margin:8px 0}#body li{margin:4px 0}
+#body blockquote{margin:10px 0;padding:8px 12px;border-left:3px solid var(--gold);background:var(--panel);border-radius:0 10px 10px 0;color:#d6d6dc}
+#body code{background:var(--panel2);padding:1px 6px;border-radius:6px;font-size:13px}
+#body a{color:var(--gold2)}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--panel);color:var(--gold2)}
+#src{margin-top:20px;display:none}#src h3{font-size:13px;color:var(--dim);letter-spacing:.4px;margin:0 0 8px}
+#src a{display:block;padding:9px 12px;margin-bottom:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);text-decoration:none;color:var(--text);font-size:13.5px}
+#src a small{display:block;color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acts{display:none;gap:8px;margin-top:14px;flex-wrap:wrap}.acts button{padding:9px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13.5px}
+footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:120px;min-height:46px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;outline:none}
+textarea:focus{border-color:#5a4824}
+.send{width:46px;height:46px;border-radius:16px;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1a1408;font-size:20px;font-weight:700;display:grid;place-items:center;flex:none}
+.send:disabled{opacity:.4}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#232327;border:1px solid var(--line);padding:9px 14px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.2s}#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="back" onclick="Studio.close()" aria-label="Back">&#8249;</button>
+    <div class="title"><b>Research Studio</b><span>Google se taza maloomat, asli sources ke saath</span></div>
+    <div class="pill" id="pill">...</div>
+  </header>
+  <main id="main">
+    <div id="home">
+      <h1 class="hero">Kis par <em>research</em> karun?</h1>
+      <p class="sub">Sawal ya topic likhein. Report live likhi jati hai aur neeche asli sources aate hain.</p>
+      <div class="opts">
+        <div class="seg" id="segDepth"><button class="on" data-v="0" onclick="setDepth(0)">Tez</button><button data-v="1" onclick="setDepth(1)">Gehri</button></div>
+        <div class="seg" id="segLang"><button class="on" data-v="0" onclick="setLang(0)">Roman Urdu</button><button data-v="1" onclick="setLang(1)">English</button></div>
+      </div>
+      <div class="ex" id="ex"></div>
+      <div class="hist" id="hist"></div>
+    </div>
+    <div id="report">
+      <div id="status"><div class="ring"></div><span id="stTxt">Sources dhoondh rahi hoon...</span></div>
+      <div id="body"></div>
+      <div id="src"><h3>SOURCES</h3><div id="srcList"></div></div>
+      <div class="acts" id="acts">
+        <button onclick="cp()">Copy</button><button onclick="sv()">Save</button><button onclick="sh()">Share</button><button onclick="again()">Naya research</button>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <div class="row">
+      <textarea id="ta" rows="1" placeholder="Topic ya sawal likhein..."></textarea>
+      <button class="send" id="send" onclick="go()" aria-label="Start">&#10148;</button>
+    </div>
+  </footer>
+</div>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const EX=['Pakistan mein 2026 mein best budget smartphones','Free Fire ke naye update mein kya badla','AI agents kya hain aur 2026 mein kaun se behtareen hain','Solar panel Pakistan mein lagwane ka kharcha aur faida'];
+let deep=0,eng=0,busy=false,buf='',topic='',srcs=[];
+function toast(m){const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2200)}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function inl(s){s=esc(s);s=s.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/`([^`]+)`/g,'<code>$1</code>');return s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2">$1</a>')}
+function md(t){
+ const L=t.split('\n');let o='',list='',tbl=[];
+ const endList=()=>{if(list){o+='</'+list+'>';list=''}};
+ const endTbl=()=>{if(tbl.length){const rows=tbl.filter(r=>!/^\s*\|?[\s:|-]+\|?\s*$/.test(r));const cells=r=>r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(c=>c.trim());
+  o+='<div class="tw"><table>'+rows.map((r,i)=>'<tr>'+cells(r).map(c=>(i?'<td>':'<th>')+inl(c)+(i?'</td>':'</th>')).join('')+'</tr>').join('')+'</table></div>';tbl=[]}};
+ for(const raw of L){
+  const l=raw.trimEnd();
+  if(/^\s*\|/.test(l)){endList();tbl.push(l);continue}else endTbl();
+  let m;
+  if(m=l.match(/^(#{1,3})\s+(.*)/)){endList();o+='<h'+m[1].length+'>'+inl(m[2])+'</h'+m[1].length+'>'}
+  else if(m=l.match(/^\s*[-*]\s+(.*)/)){if(list!=='ul'){endList();o+='<ul>';list='ul'}o+='<li>'+inl(m[1])+'</li>'}
+  else if(m=l.match(/^\s*\d+[.)]\s+(.*)/)){if(list!=='ol'){endList();o+='<ol>';list='ol'}o+='<li>'+inl(m[1])+'</li>'}
+  else if(m=l.match(/^>\s?(.*)/)){endList();o+='<blockquote>'+inl(m[1])+'</blockquote>'}
+  else if(!l.trim()){endList()}
+  else{endList();o+='<p>'+inl(l)+'</p>'}
+ }
+ endList();endTbl();return o;
+}
+function hist(){try{return JSON.parse(localStorage.getItem('rh')||'[]')}catch(e){return[]}}
+function saveHist(t,r,s){try{const h=hist().filter(x=>x.t!==t);h.unshift({t,r,s});localStorage.setItem('rh',JSON.stringify(h.slice(0,10)))}catch(e){}}
+function init(){
+ $('ex').innerHTML=EX.map((x,i)=>`<button onclick="pick(${i})">${x}</button>`).join('');
+ const h=hist();$('hist').innerHTML=h.length?'<h3>PICHLE RESEARCH</h3>'+h.map((x,i)=>`<button onclick="openH(${i})">${esc(x.t)}</button>`).join(''):'';
+ const k=Studio.hasKey();$('pill').textContent=k?'Gemini tayyar':'Key chahiye';$('pill').className='pill'+(k?' on':'');
+ $('ta').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px'});
+}
+function seg(id,v){document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v))}
+function setDepth(v){deep=v;seg('segDepth',v)}function setLang(v){eng=v;seg('segLang',v)}
+function pick(i){$('ta').value=EX[i];go()}
+function show(r){$('home').style.display=r?'none':'block';$('report').style.display=r?'block':'none'}
+function go(){
+ const t=$('ta').value.trim();if(!t||busy)return;
+ if(!Studio.hasKey()){toast('Setup mein Gemini key daalein');return}
+ busy=true;topic=t;buf='';srcs=[];show(true);$('body').innerHTML='';$('src').style.display='none';$('acts').style.display='none';
+ $('status').style.display='flex';$('stTxt').textContent='Sources dhoondh rahi hoon...';$('send').disabled=true;
+ Studio.research(t,!!deep,!!eng);$('ta').value='';$('ta').style.height='auto';
+}
+window.onChunk=t=>{buf+=t;$('stTxt').textContent='Report likh rahi hoon...';$('body').innerHTML=md(buf);const m=$('main');m.scrollTop=m.scrollHeight};
+window.onSources=j=>{try{srcs=JSON.parse(j)}catch(e){srcs=[]}};
+window.onDone=err=>{
+ busy=false;$('send').disabled=false;$('status').style.display='none';
+ if(!buf){toast(err?err.slice(0,120):'Kuch nahi mila');show(false);init();return}
+ $('body').innerHTML=md(buf);
+ if(srcs.length){$('srcList').innerHTML=srcs.map(s=>{let d='';try{d=new URL(s.u).hostname}catch(e){}return `<a href="${esc(s.u)}">${esc(s.t)}<small>${esc(d)}</small></a>`}).join('');$('src').style.display='block'}
+ $('acts').style.display='flex';saveHist(topic,buf,srcs);
+ if(err)toast('Adhoora ho sakta hai: '+err.slice(0,60));
+};
+function full(){return buf+(srcs.length?'\n\n## Sources\n'+srcs.map(s=>'- '+s.t+' - '+s.u).join('\n'):'')}
+function cp(){Studio.copy(full())}function sv(){Studio.save(full())}function sh(){Studio.share(full())}
+function again(){show(false);init();$('ta').focus()}
+function openH(i){const x=hist()[i];buf=x.r;srcs=x.s||[];topic=x.t;show(true);$('status').style.display='none';$('body').innerHTML=md(buf);
+ if(srcs.length){$('srcList').innerHTML=srcs.map(s=>`<a href="${esc(s.u)}">${esc(s.t)}</a>`).join('');$('src').style.display='block'}else $('src').style.display='none';$('acts').style.display='flex'}
+init();
+</script>
+</body>
+</html>
